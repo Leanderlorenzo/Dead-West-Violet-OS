@@ -1,7 +1,7 @@
 // The browser's dirt_tile returns identical luminance in every channel,
 // plus four units of blue in Night and Dusk. Store the exact luminance.
 // This lets a moving camera keep one ring of neighbours in less memory.
-enum { TS=384, TS2=190 };
+enum { TS=384, TS2=378 };
 typedef struct {
  int i,j,valid,blue;
  unsigned char lum[TS*TS];
@@ -65,11 +65,33 @@ static Ground*prepareGround(int i,int j){
   uint8x16x4_t px=vld4q_u8((const unsigned char*)(data+n));
   vst1q_u8(p->lum+n,px.val[0]);
  }
- float dx=TS/(192.45f*1.022f*360.f/377.f),dy=TS/(192.45f*1.022f*764.f/800.f);
+ float dx=TS/(192.45f*1.022f*W/377.f),dy=TS/(192.45f*1.022f*(H-TOP)/800.f);
  resampleGround(p,p->regular,TS2,TS2,TS2,0,0,dx,dy);
  return p;
 }
-static void ground(Surface*a,int i,int j){
+// Only the simulation thread asks Rust for new tiles. Each helper then
+// fills its own scanlines in painter order, including the tile overlap.
+typedef struct {
+ Ground*sheet; int x0,y0,cols,rows,l,t; float x,y,dx,dy;
+} GroundRect;
+typedef struct {Surface*dst;int count,regular;GroundRect rect[40];} FloorJob;
+static void groundRows(void*data,int first,int end){
+ FloorJob*job=data;
+ Surface*a=job->dst;
+ for(int n=0;n<job->count;n++){
+  GroundRect r=job->rect[n];
+  int y0=first>r.y0?first:r.y0;
+  int y1=end<r.y0+r.rows?end:r.y0+r.rows;
+  if(y1<=y0)continue;
+  U*dst=a->pixels+y0*a->w+r.x0;
+  if(job->regular){
+   const U *src=r.sheet->regular+(y0-r.t)*TS2+r.x0-r.l;
+   for(int k=0;k<y1-y0;k++)memcpy(dst+k*a->w,src+k*TS2,r.cols*sizeof(U));
+  }else resampleGround(r.sheet,dst,a->w,r.cols,y1-y0,r.x-r.x0,r.y-y0,r.dx,r.dy);
+ }
+}
+static void ground(FloorJob*job,int i,int j){
+ Surface*a=job->dst;
  plutovg_matrix_t m;plutovg_canvas_get_matrix(a->c,&m);
  float x=i*192*m.a+m.e,y=j*192*m.d+m.f,w=192.45f*m.a,h=192.45f*m.d;
  int l=ceilf(x-.5f),t=ceilf(y-.5f);
@@ -77,11 +99,9 @@ static void ground(Surface*a,int i,int j){
  int cols=limit(ceilf(x+w-.5f),0,a->w)-x0,rows=limit(ceilf(y+h-.5f),0,a->h)-y0;
  if(cols<=0||rows<=0)return;
  Ground*p=prepareGround(i,j);
- U*dst=a->pixels+y0*a->w+x0;
- if(fabsf(m.a-1.022f*360.f/377.f)<.0001f&&fabsf(m.d-1.022f*764.f/800.f)<.0001f){
-  const U *src=p->regular+(y0-t)*TS2+x0-l;
-  for(int k=0;k<rows;k++)memcpy(dst+k*a->w,src+k*TS2,cols*sizeof(U));
- }else resampleGround(p,dst,a->w,cols,rows,x-x0,y-y0,TS/w,TS/h);
+ job->regular=normalCamera(m);
+ if(job->count==40){groundRows(job,0,a->h);job->count=0;}
+ job->rect[job->count++]=(GroundRect){p,x0,y0,cols,rows,l,t,x,y,TS/w,TS/h};
 }
 static void ahead(float left,float top,float w,float h){
  // At most one approaching edge per frame. No extra visible layers.

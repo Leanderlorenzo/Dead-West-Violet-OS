@@ -125,8 +125,10 @@ static int landscape(Surface*a,float left,float top,float w,float h,float t,floa
  }
  prairie.px=px;prairie.py=py;prairie.time=t;
  prairie.count=prairie.at=prairie.posts=0;
+ FloorJob floorJob={.dst=a};
  for(int i=floorf(left/192);i<=(left+w)/192;i++)
-  for(int j=floorf(top/192);j<=(top+h)/192;j++)MEASURE(126,ground(a,i,j));
+  for(int j=floorf(top/192);j<=(top+h)/192;j++)MEASURE(126,ground(&floorJob,i,j));
+ MEASURE(126,bands(groundRows,&floorJob,0,a->h));
  ahead(left,top,w,h);
  int x0=floorf(left/536),y0=floorf(top/284),inside=0;
  for(int i=x0-1;i<=x0+2;i++)for(int j=y0-1;j<=y0+5;j++){
@@ -189,7 +191,7 @@ static void fieldUntil(Surface*a,float depth){
  while(prairie.at<prairie.count&&prairie.z[prairie.at].y<=depth){
   FieldLayer q=prairie.z[prairie.at++];
   Patch *p=q.mast?&prairie.pole[(U)q.j%8]:rowSlot(q);
-  Surface*b=patchSlot(p,q.mast?208:196,q.mast?448:104);
+  Surface*b=patchSlot(p,q.mast?208:392,q.mast?448:208);
   if(!b)continue;
   int row=q.mast?q.j:q.j*10+q.k;
   if(!hit(p,q.i,row,q.key)){
@@ -198,7 +200,7 @@ static void fieldUntil(Surface*a,float depth){
     float bend=9*cos(q.x*.06+q.y*.032)+1.65*sin(prairie.time*2.04+q.x*.0075);
     MEASURE(22,pixels=mast(q.x,q.y,q.width,bend));
    }else{
-    MEASURE(9,pixels=crop_ink(q.x,q.y,q.seed,q.width));
+    MEASURE(9,pixels=corn(q.x,q.y,q.seed,-1,0,q.width));
    }
    MEASURE(72,spriteData(b,pixels,1));
    b->ready=0;

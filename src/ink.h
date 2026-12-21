@@ -53,12 +53,12 @@ static void shadowPrint(Surface*a,float x,float y,float k,int cel,int moving){
  plutovg_canvas_t*c=a->c;
  plutovg_matrix_t m;
  plutovg_canvas_get_matrix(c,&m);
- if(a->clipped||m.b||m.c||m.a<.975f||m.a>.977f||m.d<.975f||m.d>.977f||
+ if(a->clipped||!normalCamera(m)||
     k<=0||k>34||plutovg_canvas_get_operator(c)!=PLUTOVG_OPERATOR_SRC_OVER){
   footShadow(c,x,y,k,cel,moving);
   return;
  }
- enum {CW=96,CH=30};
+ enum {CW=192,CH=60};
  typedef struct{int cel,moving;float width;unsigned use;U px[CH][CW];} Shadow;
  static Shadow marks[48];
  static unsigned tick;
@@ -69,7 +69,7 @@ static void shadowPrint(Surface*a,float x,float y,float k,int cel,int moving){
   if(!pen){footShadow(c,x,y,k,cel,moving);return;}
   plutovg_canvas_scale(pen,m.a,m.d);
  }
- int ox=roundf(x*m.a+m.e)-40,oy=roundf(y*m.d+m.f)-14;
+ int ox=roundf(x*m.a+m.e)-80,oy=roundf(y*m.d+m.f)-28;
  if(ox+CW<=0||oy+CH<=0||ox>=a->w||oy>=a->h)return;
  Shadow *pick=marks;
  for(Shadow*q=marks;q<marks+48;q++){
@@ -79,7 +79,7 @@ static void shadowPrint(Surface*a,float x,float y,float k,int cel,int moving){
  if(!pick->use||pick->moving!=moving||pick->cel!=cel||fabsf(pick->width-k)>=.12f){
   void*data=plutovg_surface_get_data(plutovg_canvas_get_surface(pen));
   memset(data,0,sizeof pick->px);
-  footShadow(pen,40/m.a,14/m.d,k,cel,moving);
+  footShadow(pen,80/m.a,28/m.d,k,cel,moving);
   memcpy(pick->px,data,sizeof pick->px);
   pick->width=k;pick->cel=cel;pick->moving=moving;
  }

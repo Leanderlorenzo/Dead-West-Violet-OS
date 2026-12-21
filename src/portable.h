@@ -5,9 +5,39 @@
 // than one frame or share it between rides, hits, or changes of state.
 static unsigned paintFrame;
 static int busyFrames;
+// Begin the expensive creature illustration before laying out the field.
+// Two projections match the original full-size sheet when the rider must
+// cut through the silhouette, and the direct screen projection otherwise.
+static struct {
+ unsigned frame;int standard;
+ float age,x,y,scale;
+ const U*ink;
+} request;
+static void sketchBeast(void*unused,int a,int b){
+ request.ink=study_paint(request.age,request.x,request.y,request.scale,request.standard);
+}
+static void earlyPose(Surface*a,float age,float x,float y,int behind){
+ if(!beast.available)return;
+ collect(&beast);
+ if(!study_hunter())return;
+ plutovg_matrix_t m;plutovg_canvas_get_matrix(a->c,&m);
+ float X=x*m.a+m.e,Y=y*m.d+m.f;
+ request.standard=behind||m.b||m.c||m.a>2.156f||m.a<1.86f||a->clipped||
+                  m.d>2.156f||fabsf(m.d-m.a)>.001f;
+ request.x=X-(floorf(X)-368);request.y=Y-(floorf(Y)-728);
+ request.scale=m.a*.5f;request.age=age;request.frame=paintFrame;
+ submit(&beast,sketchBeast,NULL);
+}
+static const U*actorSheet(int id,float age){
+ if(id==-2&&beast.pending&&request.standard&&request.frame==paintFrame&&request.age==age){
+  collect(&beast);
+  return request.ink;
+ }
+ return frame(id,age);
+}
 static int drawHunter(Surface*a,float age,float x,float y,float zoom,float life,int rideID,int special){
- int l=floorf(x)-184,t=floorf(y)-364;
- if(l>=a->w||t>=a->h||l+368<=0||t+512<=0)return 1;
+ int l=floorf(x)-368,t=floorf(y)-728;
+ if(l>=a->w||t>=a->h||l+736<=0||t+1024<=0)return 1;
  // hunter_pose owns a dedicated brush surface, independent of corpses
  // and the normal close-up rig. Read it only up to its next repaint.
  static const U *ink;
@@ -16,22 +46,25 @@ static int drawHunter(Surface*a,float age,float x,float y,float zoom,float life,
  static float hp,lastAge,oldX,oldY,oldZoom;
  static uint64_t painted;
  int hold=busyFrames && !(paintFrame&1) && lastPose+1==paintFrame && ink
-      && !special && now-painted<=36 && life==hp && rideID==serial && fabsf(zoom-oldZoom)<.003f
+      && !special && now-painted<=48 && life==hp && rideID==serial && fabsf(zoom-oldZoom)<.003f
       && ((age==0 && lastAge==0)||(age>.36f && lastAge>.33f && age>=lastAge))
-      && fabsf(x-oldX)+fabsf(y-oldY)<13;
- if(!hold){
-  MEASURE(17,ink=hunter_pose(age,x-l,y-t,zoom*.5f));
+      && fabsf(x-oldX)+fabsf(y-oldY)<26;
+ int prepaint=beast.pending&&!request.standard&&request.frame==paintFrame&&request.age==age;
+ if(prepaint||!hold){
+  if(prepaint){
+   MEASURE(17,collect(&beast));ink=request.ink;
+  }else MEASURE(17,ink=hunter_pose(age,x-l,y-t,zoom*.5f));
   lastPose=paintFrame;painted=now;serial=rideID;hp=life;lastAge=age;
   oldX=x;oldY=y;oldZoom=zoom;
   if(special)lastPose=paintFrame-1;
  }else{
-  l=(int)floorf(oldX)-184+(int)roundf(x-oldX);
-  t=(int)floorf(oldY)-364+(int)roundf(y-oldY);
+  l=(int)floorf(oldX)-368+(int)roundf(x-oldX);
+  t=(int)floorf(oldY)-728+(int)roundf(y-oldY);
  }
- int x0=limit(-l,0,368),x1=limit(a->w-l,0,368);
+ int x0=limit(-l,0,736),x1=limit(a->w-l,0,736);
  unsigned k=limit(256*plutovg_canvas_get_opacity(a->c)+.5f,0,256);
- for(int j=limit(-t,0,512);j<512&&j+t<a->h;j++){
-  const U *p=ink+j*368;
+ for(int j=limit(-t,0,1024);j<1024&&j+t<a->h;j++){
+  const U *p=ink+j*736;
   U*d=a->pixels+(j+t)*a->w;
   int i=x0;
   // Skip empty bands beside the hunter in wide blocks. Keep the
@@ -62,28 +95,51 @@ static int drawHunter(Surface*a,float age,float x,float y,float zoom,float life,
  }
  return 1;
 }
+// A sheet is sized for the greatest rider scale including the hit pose.
+static void placeFigure(Surface*a,const U*src,int l,int t,int w,int h){
+ unsigned k=limit(256*plutovg_canvas_get_opacity(a->c)+.5f,0,256);
+ int x0=limit(-l,0,w),x1=limit(a->w-l,0,w);
+ for(int j=limit(-t,0,h);j<h&&j+t<a->h;j++){
+  const U *p=src+j*w;
+  U*d=a->pixels+(j+t)*a->w;
+  int i=x0;
+  for(;i+8<=x1;i+=8){
+   if(!vmaxvq_u32(vorrq_u32(vld1q_u32(p+i),vld1q_u32(p+i+4))))continue;
+   for(int u=i;u<i+8;u++)if(p[u])d[l+u]=overPixel(d[l+u],inkPixel(p[u]),k);
+  }
+  for(;i<x1;i++)if(p[i])d[l+i]=overPixel(d[l+i],inkPixel(p[i]),k);
+ }
+}
 static int drawSmall(Surface*a,int id,float age,float x,float y,int settled,float state,int rideID,int special){
  plutovg_matrix_t m;
  plutovg_canvas_get_matrix(a->c,&m);
- if(m.b||m.c||m.a>1.078f||m.a<.93f||a->clipped)return 0;
+ if(m.b||m.c||m.a>2.156f||m.a<1.86f||a->clipped)return 0;
  if(id==-2){
-  if(m.d>1.078f||fabsf(m.d-m.a)>.001f)return 0;
+  if(m.d>2.156f||fabsf(m.d-m.a)>.001f)return 0;
   return drawHunter(a,age,x*m.a+m.e,y*m.d+m.f,m.a,state,rideID,special);
  }
- if(id<0)return 0;
  float X=x*m.a+m.e,Y=y*m.d+m.f;
- int l=floorf(X)-74,t=floorf(Y)-92;
- if(l>=a->w||t>=a->h||l+148<=0||t+156<=0)return 1;
+ if(id==-1){
+  if(!normalCamera(m)||state>1.2f)return 0;
+  int l=floorf(X)-268,t=floorf(Y)-324;
+  const U*pen;
+  MEASURE(17,pen=rider_pose(age,X-l,Y-t,m.a*.5f*state));
+  placeFigure(a,pen,l,t,536,504);
+  return 1;
+ }
+ if(id<0)return 0;
+ int l=floorf(X)-148,t=floorf(Y)-184;
+ if(l>=a->w||t>=a->h||l+296<=0||t+312<=0)return 1;
  const U*src;
  // Once the original fall, hat bounce and recoil have settled, keep
  // the pen drawing while compositing its live opacity and translation.
  // Burn effects, a changed projection and reused spawn slots stay live.
- typedef struct {int id,valid,serial;unsigned pose;uint64_t painted;float x,y,zoom,age,state;U px[148*156];} Rest;
+ typedef struct {int id,valid,serial;unsigned pose;uint64_t painted;float x,y,zoom,age,state;U px[296*312];} Rest;
  static Rest prints[16];
  Rest*r=&prints[id%16];
  int same=r->valid&&r->id==id&&r->serial==rideID&&r->state==state&&fabsf(r->zoom-m.a)<.003f;
  int alternate=busyFrames&&((paintFrame+id)&1)&&same&&r->valid==2&&
-      r->pose+1==paintFrame&&now-r->painted<=36&&
+      r->pose+1==paintFrame&&now-r->painted<=48&&
       ((age==0&&r->age==0)||(age>.38f&&r->age>.35f&&age>=r->age))&&
       fabsf(x-r->x)+fabsf(y-r->y)<12;
  if(alternate){src=r->px;}
@@ -97,18 +153,7 @@ static int drawSmall(Surface*a,int id,float age,float x,float y,int settled,floa
    memcpy(r->px,src,sizeof r->px);
   }else if(r->id==id)r->valid=0;
  }
- unsigned k=limit(256*plutovg_canvas_get_opacity(a->c)+.5f,0,256);
- int x0=limit(-l,0,148),x1=limit(a->w-l,0,148);
- for(int j=limit(-t,0,156);j<156&&j+t<a->h;j++){
-  const U *p=src+j*148;
-  U*d=a->pixels+(j+t)*a->w;
-  int i=x0;
-  for(;i+8<=x1;i+=8){
-   if(!vmaxvq_u32(vorrq_u32(vld1q_u32(p+i),vld1q_u32(p+i+4))))continue;
-   for(int u=i;u<i+8;u++)if(p[u])d[l+u]=overPixel(d[l+u],inkPixel(p[u]),k);
-  }
-  for(;i<x1;i++)if(p[i])d[l+i]=overPixel(d[l+i],inkPixel(p[i]),k);
- }
+ placeFigure(a,src,l,t,296,312);
  return 1;
 }
 // The same casing strokes as brass.js. All shadows, bounces and sounds
@@ -146,14 +191,14 @@ static int restingBrass(Surface*a,float x,float y,float ang,float alpha,float wi
  if(fabsf(alpha-.69f)>.0001f||a->clipped)return 0;
  plutovg_matrix_t m;
  plutovg_canvas_get_matrix(a->c,&m);
- if(m.b||m.c||m.a<.975f||m.a>.977f||m.d<.975f||m.d>.977f)return 0;
- typedef struct{float angle,width;U pixels[16*16];} Shell;
+ if(m.b||m.c||!normalCamera(m))return 0;
+ typedef struct{float angle,width;U pixels[32*32];} Shell;
  static Shell bank[64];
  static unsigned used;
  static plutovg_surface_t*paper;
  static plutovg_canvas_t*pen;
  if(!paper){
-  paper=plutovg_surface_create(16,16);
+  paper=plutovg_surface_create(32,32);
   if(!paper)return 0;
   pen=plutovg_canvas_create(paper);
   if(!pen)return 0;
@@ -168,20 +213,20 @@ static int restingBrass(Surface*a,float x,float y,float ang,float alpha,float wi
   void*data=plutovg_surface_get_data(paper);
   memset(data,0,sizeof(shell->pixels));
   plutovg_canvas_save(pen);
-  plutovg_canvas_translate(pen,8,8);plutovg_canvas_scale(pen,m.a,m.d);
+  plutovg_canvas_translate(pen,16,16);plutovg_canvas_scale(pen,m.a,m.d);
   plutovg_canvas_set_line_cap(pen,PLUTOVG_LINE_CAP_ROUND);
   plutovg_canvas_set_opacity(pen,alpha*.68f);
-  plutovg_canvas_set_rgba(pen,20/255.f,15/255.f,22/255.f,148/255.f);
+  plutovg_canvas_set_rgba(pen,20/255.f,15/255.f,22/255.f,296/255.f);
   taper(pen,-3,1,4.8f,0,.82f,.14f);
   spentBrass(pen,0,0,0,ang,alpha,width,shine,0);
   plutovg_canvas_restore(pen);
   memcpy(shell->pixels,data,sizeof(shell->pixels));
  }
- int l=roundf(m.a*x+m.e)-8,t=roundf(m.d*y+m.f)-8;
- for(int j=limit(-t,0,16);j<16&&j+t<a->h;j++){
+ int l=roundf(m.a*x+m.e)-16,t=roundf(m.d*y+m.f)-16;
+ for(int j=limit(-t,0,32);j<32&&j+t<a->h;j++){
   U*row=a->pixels+(j+t)*a->w;
-  for(int i=limit(-l,0,16);i<16&&i+l<a->w;i++){
-   U pixel=shell->pixels[j*16+i];
+  for(int i=limit(-l,0,32);i<32&&i+l<a->w;i++){
+   U pixel=shell->pixels[j*32+i];
    if(pixel)row[l+i]=overPixel(row[l+i],pixel,256);
   }
  }

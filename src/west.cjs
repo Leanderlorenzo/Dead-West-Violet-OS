@@ -75,17 +75,12 @@ async function main(){
  .replace("if(scene()!=='play'){\n        resetInputs()", "if(scene()!=='play'){\n        limited=false;resize();resetInputs()")
  .replace('acc+=Math.min(dt,4/120)','acc+=dt')
  .replace('lastDraw=g.time;draw()', "lastDraw=g.time;draw();show(c.ref,+(scene()!=='play'))")
- .replace("frame.append(canvas);host.replaceChildren(frame)","frame.append(canvas);host.replaceChildren(frame);globalThis.playCanvas=canvas;globalThis.sceneInfo=frame").replace('scale=Math.min(limited?1.4:2,Math.max(1.15,fitted*window.devicePixelRatio/h))','scale=limited?fitted/h:720/w')
+ .replace("frame.append(canvas);host.replaceChildren(frame)","frame.append(canvas);host.replaceChildren(frame);globalThis.playCanvas=canvas;globalThis.sceneInfo=frame").replace('scale=Math.min(limited?1.4:2,Math.max(1.15,fitted*window.devicePixelRatio/h))','scale=720/w')
  // Consume each native actor view before the next call can replace its pixels.
  f=f.replace('const pixels=ctx.createImageData(w,h)','let pixels')
     .replace('pixels.data.set(new Uint8ClampedArray(api.memory.buffer,ptr,w*h*4))',
      'pixels=new ImageData(new Uint8ClampedArray(api.memory.buffer,ptr,w*h*4),w,h)')
  f=f.replace('ctx.putImageData(pixels,0,0)','ctx.putImageData(pixels,0,0,1)')
- // Draw live hunters at the field scale. Keep the source dimensions
- // for projection, occlusion and all game geometry.
- f=f.replace('surface.width=w;surface.height=h','const ratio=w===664?.5:1;surface.width=w*ratio;surface.height=h*ratio')
-    .replace('w*h*4),w,h)','surface.width*surface.height*4),surface.width,surface.height)')
-    .replace('ctx.save()', 'ctx.save();ctx.scale(ratio,ratio)')
  let ink=read('ink')
  ink=ink.slice(0,ink.indexOf('export function line('))+
  `export function line(c,v,w,...a){if(typeof v!=="string")return pathLine(c,v,w,...a);c.strokeStyle=v;op(c.ref,43,v,w,...a)}

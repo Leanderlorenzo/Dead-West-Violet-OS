@@ -40,7 +40,7 @@ static void landed(Surface*a,Surface*b,plutovg_matrix_t m,float s,int slot,float
   int w,h;
   U *px;
   float x,y;unsigned used;
-  int capacity,index;unsigned short left[414],right[414];
+  int capacity,index;unsigned short left[826],right[826];
  } Print;
  static Print marks[192];
  // A growing print must reuse its own slot. Avoid rebuilding all the
@@ -60,10 +60,10 @@ static void landed(Surface*a,Surface*b,plutovg_matrix_t m,float s,int slot,float
  int rx=ceilf(81*fabsf(sa)+52*fabsf(sb))+1,ry=ceilf(81*fabsf(sb)+52*fabsf(sa))+1;
  float cx=m.e+19*sa,cy=m.f+19*sb;
  if(cx+rx<0||cy+ry<0||cx-rx>=a->w||cy-ry>=a->h)return;
- if(rx>206||ry>206||s<.01f||fabsf(m.d-m.a)>.0001f||fabsf(m.b+m.c)>.0001f){
+ if(rx>412||ry>412||s<.01f||fabsf(m.d-m.a)>.00025f||fabsf(m.b+m.c)>.00025f){
   stampOver(a,b,m,-62*s,-52*s,162*s,104*s);return;
  }
- if(!p->px||p->index!=slot||fabsf(p->sa-sa)+fabsf(p->sb-sb)>.005f){
+ if(!p->px||p->index!=slot||fabsf(p->sa-sa)+fabsf(p->sb-sb)>.018f){
   int cols=rx*2+1,rows=ry*2+1;
   if(p->capacity<cols*rows){
    U* expanded=realloc(p->px,(cols+12)*(rows+12)*4);

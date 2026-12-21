@@ -90,21 +90,15 @@ static void pigment(Surface*a,const float*p,int n,int start,int drops,JSValueCon
 }
 // When the grain is at display scale its opacity and phase repeat. Keep the
 // original tile, including all its irregular streaks. Repeat it in native spans.
+enum { GRAIN_STRIDE = W + 342 };
 static U*displayNoise;static int noiseX,noiseY;
 static void grainOver(Surface*a,Surface*b,int x,int y){
  if(!b||b->w!=342||b->h!=397||x<0||y<0)return;
  if(!b->tile){
-  b->tile=malloc(704*b->h*sizeof(U));if(!b->tile)return;
-  // Match the small grain of the high-DPI browser canvas at the field's
-  // working resolution. Average adjacent ink before the twofold enlargement.
-  for(int j=0;j<b->h;j++)for(int i=0;i<b->w;i++){
-   const U *p=b->pixels+b->w*j,*q=b->pixels+b->w*((j+1)%b->h);
-   int r=(i+1)%b->w;
-   U box=fadePixel(fadePixel(p[i],p[r],128),fadePixel(q[i],q[r],128),128);
-   U color=strengthPixel(box,88);
-   b->tile[j*704+i]=color;b->tile[j*704+i+342]=color;
-   if(i<20)b->tile[j*704+i+684]=color;
-  }
+  b->tile=malloc(GRAIN_STRIDE*b->h*sizeof(U));if(!b->tile)return;
+  // One fine grain sample per native pixel, toned down for the handset.
+  for(int j=0;j<b->h;j++)for(int i=0;i<GRAIN_STRIDE;i++)
+   b->tile[j*GRAIN_STRIDE+i]=strengthPixel(b->pixels[b->w*j+i%b->w],40);
  }
  displayNoise=b->tile;noiseX=x%342;noiseY=y%397;
 }

@@ -66,6 +66,7 @@ static void sub(Art*a,int x,int y,int sx,int sy,int w,int h){
 }
 static void blit(Art*a){sub(a,a->x,a->y,0,0,a->w,a->h);}
 static void start(void);
+static void stopBands(void);
 static void touch(int e,int x,int y);
 static void draw(void);
 static void tick(void);
@@ -110,13 +111,12 @@ int main(void){
   now=ms();tick();
   if(!dirty)continue;
   dirty=0;MEASURE(102,draw());
-
   U region[6]={0,TOP,W,H-TOP,0,0};
   MEASURE(104,if(write(fd,region,sizeof region)!=sizeof region)return 5);
 #ifdef WEST_METER
   paceSample();
 #endif
  }
- suspend();
+ suspend();stopBands();
  return 0;
 }

@@ -13,7 +13,14 @@ static inline uint8x16_t composite4(uint8x16_t d,uint8x16_t s){
  l=vsraq_n_u16(l,l,8);h=vsraq_n_u16(h,h,8);
  return vqaddq_u8(s,vcombine_u8(vrshrn_n_u16(l,8),vrshrn_n_u16(h,8)));
 }
-static void lightOver(Surface*a,Surface*b,float y,float dy,int x0,int x1,int y0,int y1,unsigned*xi,unsigned*ax){
+typedef struct{
+ Surface*a,*b;float y,dy;int x0,x1;unsigned *xi,*ax;
+} Lighting;
+static void lightRows(void*data,int y0,int y1){
+ const Lighting*f=data;
+ Surface*a=f->a,*b=f->b;float y=f->y,dy=f->dy;
+ int x0=f->x0,x1=f->x1;
+ const unsigned*xi=f->xi,*ax=f->ax;
  U rows[2][800];
  int last[2]={-1,-1};
  for(int j=y0;j<y1;j++){
@@ -39,4 +46,9 @@ static void lightOver(Surface*a,Surface*b,float y,float dy,int x0,int x1,int y0,
   }
   for(;i<x1;i++)dst[i]=overPixel(dst[i],fadePixel(t[i],bot[i],ay),256);
  }
+}
+
+static void lightOver(Surface*a,Surface*b,float y,float dy,int x0,int x1,int y0,int y1,unsigned*xi,unsigned*ax){
+ Lighting f={a,b,y,dy,x0,x1,xi,ax};
+ bands(lightRows,&f,y0,y1);
 }

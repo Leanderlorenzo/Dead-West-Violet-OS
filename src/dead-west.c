@@ -123,6 +123,7 @@ FN(show){
 #include "../tests/steady-light.h"
 #endif
 static void start(void){
+ startBands();
 #ifdef WEST_METER
  checkLights();
 #endif
@@ -188,44 +189,14 @@ static void suspend(){
  running=0;
 #endif
  call(blur,0,NULL);wind=night=0;memset(voices,0,sizeof voices);}
-static inline void outputRow(U *out,const U *row,int y){
- const U *ink=NULL;
- if(topPanel&&y<topPanel->h)ink=topPanel->pixels+y*W;
- else if(bottomPanel&&y>=H-TOP-bottomPanel->h)ink=bottomPanel->pixels+(y-(H-TOP-bottomPanel->h))*W;
- if(!ink){memcpy(out,row,W*sizeof(U));return;}
- for(int x=0;x<W;x+=4){
-  uint8x16_t layer=vld1q_u8((const uint8_t*)(ink+x));
-  uint8x16_t base=vld1q_u8((const uint8_t*)(row+x));
-  if(vmaxvq_u8(layer))base=composite4(base,layer);
-  vst1q_u8((uint8_t*)(out+x),base);
- }
-}
-static void draw(){
- if(!screen||fault){rect(0,TOP,W,H,0x09090b);if(fault)running=0;return;}
- int sw=screen->w,sh=screen->h;
- if(sw*2==W && sh*2==H-TOP && !silver){
-  // Draw one pair of rows straight into the mapped Violet display.
-  for(int y=0;y<sh;y++){
-   const U *src=screen->pixels+y*sw;
-   U *p=fb+(TOP+y*2)*stride;
-   const U *noise=displayNoise?displayNoise+((y+noiseY)%397)*704+noiseX:NULL;
-   U row[W];
-   for(int x=0;x<sw;x+=4){
-    uint8x16_t world=vld1q_u8((const uint8_t*)(src+x));
-    if(noise)world=composite4(world,vld1q_u8((const uint8_t*)(noise+x)));
-    uint32x4_t px=vorrq_u32(vreinterpretq_u32_u8(world),vdupq_n_u32(0xff000000u));
-    vst1q_u32(row+2*x,vzip1q_u32(px,px));
-    vst1q_u32(row+2*x+4,vzip2q_u32(px,px));
-   }
-   outputRow(p,row,2*y);
-   outputRow(p+stride,row,2*y+1);
-  }
-  return;
- }
- if(sw==W&&sh==H-TOP&&silver){
-  for(int y=0;y<sh;y++){
-   U *d=fb+(y+TOP)*stride;
-   const U *s=screen->pixels+y*W;
+// The field, menus, actors and HUD now have one sample per screen pixel.
+// Compose straight into the screen in row order, without any scale pass.
+static void nativeRows(void*data,int firstRow,int endRow){
+ const U*source=data;
+ for(int y=firstRow;y<endRow;y++){
+  U*d=fb+(TOP+y)*stride;
+  const U*s=source+y*W;
+  if(silver){
    for(int x=0;x<W;x+=8){
     uint8x8x4_t t=vld4_u8((const uint8_t*)(s+x));
     uint16x8_t l=vmull_u8(t.val[2],vdup_n_u8(54));
@@ -234,17 +205,25 @@ static void draw(){
     t.val[0]=t.val[1]=t.val[2]=vrshrn_n_u16(l,8);t.val[3]=vdup_n_u8(255);
     vst4_u8((uint8_t*)(d+x),t);
    }
+   continue;
   }
-  return;
- }
- int col[W];
- for(int x=0;x<W;x++)col[x]=((2*x+1)*sw)/(2*W);
- for(int y=0;y<H-TOP;y++){
-  U *p=fb+(y+TOP)*stride,*s=screen->pixels+(((2*y+1)*sh)/(2*(H-TOP)))*sw;
-  for(int x=0;x<W;x++){
-   U c=s[col[x]];
-   if(silver)c=((54*(c>>16&255)+183*(c>>8&255)+19*(c&255)+128)>>8)*0x10101u;
-   p[x]=c|0xff000000;
+  const U*noise=displayNoise?displayNoise+((y+noiseY)%397)*GRAIN_STRIDE+noiseX:NULL;
+  const U*ink=NULL;
+  if(topPanel&&y<topPanel->h)ink=topPanel->pixels+y*W;
+  else if(bottomPanel&&y>=H-TOP-bottomPanel->h)ink=bottomPanel->pixels+(y-(H-TOP-bottomPanel->h))*W;
+  for(int x=0;x<W;x+=4){
+   uint8x16_t c=vld1q_u8((const uint8_t*)(s+x));
+   if(noise)c=composite4(c,vld1q_u8((const uint8_t*)(noise+x)));
+   if(ink)c=composite4(c,vld1q_u8((const uint8_t*)(ink+x)));
+   vst1q_u32(d+x,vorrq_u32(vreinterpretq_u32_u8(c),vdupq_n_u32(0xff000000u)));
   }
  }
+}
+static void draw(){
+ if(!screen||fault){rect(0,TOP,W,H,0x09090b);if(fault)running=0;return;}
+ if(screen->w!=W||screen->h!=H-TOP){
+  fprintf(stderr,"WEST: unexpected frame %d x %d\n",screen->w,screen->h);
+  running=0;return;
+ }
+ bands(nativeRows,screen->pixels,0,H-TOP);
 }

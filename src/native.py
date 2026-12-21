@@ -26,12 +26,8 @@ code=code[:a]+"""
             }
         }
 """+code[b:]
-# Live bosses cover only a fraction of a 664x928 sheet. Draw the original
-# pose directly on the 332x464 playfield grid. Full sheets are retained for
-# remains and their hit/ink bounds, which use the original coordinate system.
-code=code.replace('eyes:Vec<u32>,beast:', 'eyes:Vec<u32>,live:Option<Sheet>,beast:').replace('eyes:Vec::new(), beast:', 'eyes:Vec::new(), live:None, beast:')
-code=code.replace('let sheet=r.beast.get_or_insert_with(hunter_sheet);','let sheet=r.live.get_or_insert_with(||Sheet::new(332,464,329.5));')
-code=code.replace('let v=self.anchor-at*ZOOM;', 'let zoom=if self.black.w==332 {ZOOM*0.5}else{ZOOM};let v=self.anchor-at*zoom;')
+# Retain the original full-sized sheets, including overlapping enemies.
+code=code.replace('let v=self.anchor-at*ZOOM;', 'let zoom=ZOOM*self.scale;let v=self.anchor-at*zoom;')
 code=code.replace('self.black).at(v.0,v.1,ZOOM)', 'self.black).at(v.0,v.1,zoom)')
 # The grain of the light field is fixed in world coordinates. Reuse it
 # in the overlap of two successive camera positions. Muzzle flashes and light sources stay live.
@@ -115,25 +111,10 @@ ink.write_text(pen)
 code=code.replace('#[no_mangle]\npub fn ', '#[no_mangle]\npub extern "C" fn ')
 code+='\n#[no_mangle]\npub extern "C" fn packet_len()->usize{PACKET.with(|buf|buf.borrow().len())}\n'
 C={'u8':'uint8_t','i32':'int32_t','u32':'uint32_t','f32':'float','bool':'_Bool','usize':'size_t','':'void','*const u32':'const uint32_t*','*const f32':'const float*'}
-lengths=dict(frame='(I(1)==-2?332*464:I(1)==-1?432*404:272*288)',chase=6,fire=2,eye_pixels='eye_count()',dirt_tile='384*384',corn='392*208',mast='208*448',markers='4*count_markers()',crop_rows=30,quick_art='272*288',panel='720*1600',cover='720*1600',packet='packet_len()',bones='272*288',settled='272*288',husk='664*928',fossil='664*928',lightmap='I(3)*I(4)')
-# Only normal camera crops take this path. The uneven blade movement is
-# still produced by the web simulation, directly at its final width.
-code=code.replace('kid:Sheet, row:Sheet,','kid:Sheet, plant:Sheet, row:Sheet,')
-code=code.replace('row:Sheet::new(392','plant:Sheet::new(196,104,89.5),row:Sheet::new(392')
-code=code.replace('if self.black.w==332','if self.black.w==332||self.black.w==196')
-code+='''\n#[no_mangle]
-pub extern "C" fn crop_ink(x:f32,y:f32,seed:u32,wide:f32)->*const u32{
-    with(|r|{
-        let a=foot(x,y);
-        let f=&r.f;
-        r.plant.capture(a+V(147.,0.),|p|homestead::wild::fire_row(p,f,a,1.,seed,-1.,0.,wide/UNIT))
-    })
-}
-'''
+lengths=dict(frame='(I(1)==-2?664*928:I(1)==-1?432*404:272*288)',chase=6,fire=2,eye_pixels='eye_count()',dirt_tile='384*384',corn='392*208',mast='208*448',markers='4*count_markers()',crop_rows=30,quick_art='272*288',panel='720*1600',cover='720*1600',packet='packet_len()',bones='272*288',settled='272*288',husk='664*928',fossil='664*928',lightmap='I(3)*I(4)')
 from poses import projected
 code=code.replace('struct Sheet { black:Canvas, anchor:V }','struct Sheet { black:Canvas, anchor:V,scale:f32 }')
 code=code.replace('Self{black:Canvas::new(w,h),anchor:','Self{black:Canvas::new(w,h),scale:1.,anchor:')
-code=code.replace('else{ZOOM};let v=self.anchor-at*zoom;', 'else{ZOOM*self.scale};let v=self.anchor-at*zoom;')
 code=projected(code)
 rust.write_text(code)
 # Stable identifiers also used by profiling builds.
@@ -143,8 +124,9 @@ for name,args,ret in re.findall(r'#\[no_mangle\]\s+pub extern "C" fn (\w+)\(([^)
     args=[x.split(':')[1].strip() for x in args.split(',') if x.strip()]
     ret=ret.strip()
     decl.append(f'extern {C[ret]} {name}({", ".join(C[x] for x in args) or "void"});')
-    if name in ('packet_len','crop_ink','small_pose','hunter_pose'):continue
+    if name in ('packet_len','small_pose','hunter_pose','study_paint','study_hunter','rider_pose'):continue
     call=name+'('+','.join(('F' if a=='f32' else 'I')+f'({i+1})' for i,a in enumerate(args))+')'
+    if name=='frame':call='actorSheet(I(1),F(2))'
     if ret.startswith('*'):
         action=f'const void *data={call};return JS_NewArrayBuffer(ctx,(uint8_t*)data,4*({lengths[name]}),releaseView,NULL,0);'
     elif ret:action=f'return JS_NewFloat64(ctx,{call});'

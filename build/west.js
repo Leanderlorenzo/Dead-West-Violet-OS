@@ -497,16 +497,15 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
     let rider;
     function layer(w, h, base) {
       const surface3 = document.createElement("canvas");
-      const ratio = w === 664 ? 0.5 : 1;
-      surface3.width = w * ratio;
-      surface3.height = h * ratio;
+      surface3.width = w;
+      surface3.height = h;
       const ctx = surface3.getContext("2d");
       let pixels;
       let complete = false;
       return (c, api, id, x, y, age, scale, behind, underpaint) => {
         if (id > -10 || !complete) {
           const ptr = api.frame(id, age);
-          pixels = new ImageData(new Uint8ClampedArray(ptr, 0, surface3.width * surface3.height * 4), surface3.width, surface3.height);
+          pixels = new ImageData(new Uint8ClampedArray(ptr, 0, w * h * 4), w, h);
           ctx.putImageData(pixels, 0, 0, 1);
           complete = true;
         }
@@ -516,7 +515,6 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
           const x0 = Math.round(w * 0.5 + (behind.x - x) * 2 - 216 * s);
           const y0 = Math.round(base + (behind.y - y) * 2 - 261 * s);
           ctx.save();
-          ctx.scale(ratio, ratio);
           ctx.globalCompositeOperation = "destination-out";
           const pass = (u, v) => ctx.drawImage(rider.surface, x0 + u, y0 + v, 432 * s, 404 * s);
           ctx.globalAlpha = 0.35;
@@ -2338,13 +2336,13 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
     if (!count) return;
     const ptr = api.eye_pixels();
     const mask = new Uint32Array(ptr, 0, count);
-    const width = 332, base = 329.5;
+    const [width, , base] = hunterSheet;
     c.save();
-    c.translate(boss.x - width / 2, boss.y - base);
+    c.translate(boss.x - width / 4, boss.y - base / 2);
     c.globalAlpha = dim * 0.94;
     c.fillStyle = "#fff";
     c.beginPath();
-    for (const i of mask) c.rect(i % width, Math.floor(i / width), 1.05, 1.05);
+    for (const i of mask) c.rect(i % width / 2, Math.floor(i / width) / 2, 0.55, 0.55);
     c.fill();
     c.restore();
   }
@@ -2392,6 +2390,12 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       for (const patch of cache2.values()) patch.visible = false;
       const api = g.cast.api;
       const flat = !g.scars.length && !(g.haze > 0);
+      if (flat && g.boss && g.boss.x > left - 203 && g.boss.x < left + w + 203 && g.boss.y > top - 174 && g.boss.y < top + h + 370) {
+        const boss2 = g.boss;
+        const depth = boss2.y + (boss2.prey !== -3 ? 42 : 0) - 950 * clamp((boss2.dead - 0.62) * 1.4);
+        const behind = !p.down && depth > p.y && depth - p.y < hunterSheet[2] / 2 + 14 && abs(boss2.x - p.x) < 132;
+        op(c.ref, 63, boss2.dead, boss2.x, boss2.y, +behind);
+      }
       if (flat) {
         inCorn = op(c.ref, 53, left, top, w, h, t, p.x, p.y, dark2, g.serial, +g.nightmare);
       } else {
@@ -2572,10 +2576,12 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       }
       const boss = g.boss;
       const inFrame = boss && (!flat || boss.x > left - 203 && boss.x < left + w + 203 && boss.y > top - 174 && boss.y < top + h + 370);
+      let needRiderMask = false;
       if (inFrame) {
         if (!boss.dead) shadow(c, boss.x, boss.y, 18, 1.36);
         const depth = boss.y + (boss.prey !== -3 ? 42 : 0) - 950 * clamp((boss.dead - 0.62) * 1.4);
         const behind = !p.down && depth > p.y && depth - p.y < hunterSheet[2] / 2 + 14 && abs(boss.x - p.x) < 132;
+        needRiderMask = behind;
         layer.push([depth, () => {
           c.globalAlpha = 1 - 0.14 * clamp((boss.dead - 0.66) / 0.88);
           if (!(!behind && op(c.ref, 58, -2, boss.dead, boss.x, boss.y, 0, boss.life, g.serial, +!!(boss.burn || boss.prey !== -3 || boss.wind)))) drawActor(c, api, -2, boss.x, boss.y, boss.dead, 1, behind ? p : null);
@@ -2583,7 +2589,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
         }]);
       }
       if (!g.eaten && !(feeding && boss?.age >= 0.15))
-        layer.push([p.y + (p.down ? 90 : 0), () => drawActor(c, api, -1, p.x, p.y, feeding ? 0 : p.down, 1.11 + 0.09 * p.hit / 0.4)]);
+        layer.push([p.y + (p.down ? 90 : 0), () => !needRiderMask && op(c.ref, 58, -1, feeding ? 0 : p.down, p.x, p.y, 0, 1.11 + 0.09 * p.hit / 0.4, g.serial) || drawActor(c, api, -1, p.x, p.y, feeding ? 0 : p.down, 1.11 + 0.09 * p.hit / 0.4)]);
       if (g.blast) layer.push([g.blast.y, () => eruption(c, g, reduced)]);
       for (const a of g.flares) layer.push([a.y + 8, () => burst(c, a, reduced, a.radius)]);
       if (flat) {
@@ -2759,7 +2765,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       const width = Math.min(a, fitted * 0.742);
       const prevWidth = w;
       w = Math.round(h * width / fitted);
-      scale = limited ? fitted / h : 720 / w;
+      scale = 720 / w;
       if (canvas.width === Math.round(w * scale) && canvas.height === Math.round(h * scale) && canvas.style.width === width + "px" && canvas.style.height === fitted + "px") return;
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);

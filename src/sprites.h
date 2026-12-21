@@ -95,12 +95,12 @@ static int spriteOver(Surface*a,Surface*b,float x,float y,float w,float h){
  // tile falls outside the viewport. Translate them on the pixel grid so
  // camera shake doesn't force a new bilinear pass over the entire ground.
  int tile=b->bounded&&bw==384&&bh==384&&k==256&&!erasing;
- if(tile&&w>=187&&w<=188.5f&&h>=187&&h<=188.5f){
-  int side=190;
+ if(tile&&w>=374&&w<=377&&h>=374&&h<=377){
+  int side=378;
   if(!b->tile){
    b->tile=malloc(side*side*sizeof(U));
    if(b->tile){
-    unsigned u[190];
+    unsigned u[378];
     for(int i=0;i<side;i++)u[i]=limit(((i+.5f)*dx-.5f)*256,0,(bw-1)*256);
     for(int j=0;j<side;j++){
      unsigned v=limit(((j+.5f)*dy-.5f)*256,0,(bh-1)*256);

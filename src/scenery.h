@@ -1,24 +1,44 @@
 // Each plant, pole or settled figure is sampled once per pose. Store the ink
 // of its narrow spans, independent of the transparency of its destination.
 typedef struct {
- int w,h;
- Span spans[464];
+ int w,h;size_t capacity;
+ Span spans[928];
  U px[];
 } Filtered;
-static void cacheImage(Surface*b,float w,float h){
+static inline uint8x16_t blend16(uint8x16_t a,uint8x16_t b,uint8x16_t k){
+ return vcombine_u8(blend8(vget_low_u8(a),vget_low_u8(b),vget_low_u8(k)),
+                    blend8(vget_high_u8(a),vget_high_u8(b),vget_high_u8(k)));
+}
+static int cacheImage(Surface*b,float w,float h){
  int cols=roundf(w),height=roundf(h),bw=b->w,bh=b->h;
- if(cols<1||cols>332||height<1||height>464||!b->bounded)return;
- size_t capacity=b->w==664?332*464:250*232;
- if((size_t)cols*height>capacity)return;
- if(!b->projection)b->projection=malloc(sizeof(Filtered)+capacity*sizeof(U));
+ if(cols<1||cols>664||height<1||height>928||!b->bounded)return 0;
+ size_t capacity=(size_t)cols*height;
  Filtered*cache=b->projection;
- if(!cache)return;
+ if(!cache||cache->capacity<capacity){
+  cache=realloc(cache,sizeof(Filtered)+capacity*sizeof(U));
+  if(!cache)return 0;
+  cache->capacity=capacity;b->projection=cache;
+ }
  cache->w=cols;cache->h=height;
  float dx=bw/w,dy=bh/h;
- unsigned xi[332],ax[332];
+ unsigned xi[664],ax[664];
+ // For each group of four projected pixels, fetch the two neighbours
+ // of every sample from one eight-pixel span on the source row.
+ typedef struct{int offset;uint8x16_t index,weight;} Tap;
+ Tap taps[166];
  for(int i=0;i<cols;i++){
   unsigned u=limit(((i+.5f)*dx-.5f)*256,0,(bw-1)*256);
   xi[i]=u>>8;ax[i]=u&255;
+ }
+ int vector=bw>=8&&dx<=2;
+ if(vector)for(int i=0;i+4<=cols;i+=4){
+  Tap*t=&taps[i/4];t->offset=limit(xi[i],0,bw-8);
+  uint8_t ix[16],wt[16];
+  for(int n=0;n<16;n++){
+   ix[n]=(xi[i+n/4]-t->offset)*4+n%4;
+   wt[n]=xi[i+n/4]+1<bw?ax[i+n/4]:0;
+  }
+  t->index=vld1q_u8(ix);t->weight=vld1q_u8(wt);
  }
  for(int j=0;j<height;j++){
   unsigned v=limit(((j+.5f)*dy-.5f)*256,0,(bh-1)*256);
@@ -31,17 +51,27 @@ static void cacheImage(Surface*b,float w,float h){
   int first=limit((left-1)/dx-1,0,cols),last=limit((right+1)/dx+1,0,cols);
   cache->spans[j]=(Span){first,last};
   U*dest=cache->px+cols*j,*p=b->pixels+l*bw,*q=b->pixels+r*bw;
-  for(int i=first;i<last;i++){
+  int i=first;
+  if(vector)for(i=first&~3;i+4<=last;i+=4){
+   Tap t=taps[i/4];
+   uint8x16x2_t u=vld1q_u8_x2((const uint8_t*)(p+t.offset)),d=vld1q_u8_x2((const uint8_t*)(q+t.offset));
+   uint8x16_t bidx=vaddq_u8(t.index,vdupq_n_u8(4));
+   uint8x16_t top=blend16(vqtbl2q_u8(u,t.index),vqtbl2q_u8(u,bidx),t.weight);
+   uint8x16_t bot=blend16(vqtbl2q_u8(d,t.index),vqtbl2q_u8(d,bidx),t.weight);
+   vst1q_u8((uint8_t*)(dest+i),interpolate4(top,bot,v&255));
+  }
+  for(;i<last;i++){
    unsigned z=xi[i],n=z+(z+1<bw);
    dest[i]=fadePixel(fadePixel(p[z],p[n],ax[i]),fadePixel(q[z],q[n],ax[i]),v&255);
   }
  }
+ return 1;
 }
 static void sceneImage(Surface*a,Surface*b,float x,float y,float w,float h){
  plutovg_matrix_t m;plutovg_canvas_get_matrix(a->c,&m);
- if(m.b||m.c||m.a<.975f||m.a>.977f){spriteOver(a,b,x,y,w,h);return;}
- if(!b->ready){cacheImage(b,w*m.a,h*m.d);b->ready=!!b->projection;}
- Filtered*q=b->projection;
+ if(!normalCamera(m)){spriteOver(a,b,x,y,w,h);return;}
+ if(!b->ready)b->ready=cacheImage(b,w*m.a,h*m.d);
+ Filtered*q=b->ready?b->projection:NULL;
  if(!q){spriteOver(a,b,x,y,w,h);return;}
  int ox=roundf(x*m.a+m.e),oy=roundf(y*m.d+m.f);
  int k=limit(255*plutovg_canvas_get_opacity(a->c)+.5f,0,255);

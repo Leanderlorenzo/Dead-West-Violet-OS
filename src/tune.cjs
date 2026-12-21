@@ -118,6 +118,15 @@ exports.field=function(field){
  field=edit(field,'    for(const [a] of posts){','    if(flat)op(c.ref,56,left,top,w,h);else for(const [a] of posts){')
  field=edit(field,'        drawActor(c,g.cast.api,e.id,e.x,e.y,e.dead,1,null,',
   '        if(!(!e.burn&&op(c.ref,58,e.id,e.dead,e.x,e.y,+(e.dead>1.1),e.hits,g.serial)))drawActor(c,g.cast.api,e.id,e.x,e.y,e.dead,1,null,')
+ // Start the creature and terrain together once the camera is set.
+ const monster=cut(field,'    const boss=g.boss\n    if(boss){\n      if(!boss.dead)shadow','      layer.push([depth,()=>{')
+ const occlusion=cut(monster,'      const depth=', 'abs(boss.x-p.x)<132')+'abs(boss.x-p.x)<132'
+ field=edit(field,'    if(flat){inCorn=op',`    if(flat&&g.boss&&g.boss.x>left-203&&g.boss.x<left+w+203&&g.boss.y>top-174&&g.boss.y<top+h+370){
+      const boss=g.boss
+${occlusion}
+      op(c.ref,63,boss.dead,boss.x,boss.y,+behind)
+    }
+    if(flat){inCorn=op`)
  // Cull a completely hidden hunter. The sheet is 332 x 464 game units
  // and extends 329.5 units above its feet. Allow for shake and zoom.
  field=edit(field,'    if(boss){\n      if(!boss.dead)shadow',`    const inFrame=boss&&(!flat||(
@@ -127,6 +136,12 @@ exports.field=function(field){
  field=edit(field,'        drawActor(c,api,-2,boss.x,boss.y,boss.dead,1,behind?p:null)',
    '        if(!(!behind&&op(c.ref,58,-2,boss.dead,boss.x,boss.y,0,boss.life,g.serial,+!!(boss.burn||boss.prey!==-3||boss.wind))))drawActor(c,api,-2,boss.x,boss.y,boss.dead,1,behind?p:null)')
  field=edit(field,'if(dim>0&&boss&&!boss.dead)','if(dim>0&&inFrame&&!boss.dead)')
+ // The web painter needs the rider sheet as a mask if a hunter
+ // overlaps him. Otherwise draw the original strokes at their final size.
+ field=edit(field,'    if(inFrame){','    let needRiderMask=false; if(inFrame){')
+ field=edit(field,'      layer.push([depth,()=>{','      needRiderMask=behind;layer.push([depth,()=>{')
+ const rider='drawActor(c,api,-1,p.x,p.y,feeding?0:p.down,1.11+.09*p.hit/.4)'
+ field=edit(field,rider,'(!needRiderMask&&op(c.ref,58,-1,feeding?0:p.down,p.x,p.y,0,1.11+.09*p.hit/.4,g.serial))||'+rider)
  // Each engraving is deterministic. A shift of eight game units changes
  // the tip of a stone by at most 0.28 pixel. Keep its flame live.
  field=edit(field,'if(!visible(a.x,a.y,125))continue',`if(!visible(a.x,a.y,125))continue
@@ -145,9 +160,6 @@ exports.field=function(field){
         if(a.k===3)stoneFlame(c,g,a)
         c.globalAlpha=1`)
  field=edit(field,'shadow,stone,graveSoil','shadow,stone,stoneFlame,graveSoil')
- field=edit(field,'  const [width,,base]=hunterSheet','  const width=332,base=329.5')
- field=edit(field,'boss.x-width/4,boss.y-base/2','boss.x-width/2,boss.y-base')
- field=edit(field,'(i%width)/2,Math.floor(i/width)/2,.55,.55','i%width,Math.floor(i/width),1.05,1.05')
  field=edit(field,"if(p.hit>.015){c.fillStyle='rgba(110,8,20,'+p.hit*.7+')';c.fillRect(0,0,w,h)}",
   'if(p.hit>.015)op(c.ref,51,p.hit*.7,1)')
  const tint='!__PRINT__&&!g.nightmare&&dark>.2'
