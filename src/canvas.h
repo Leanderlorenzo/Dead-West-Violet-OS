@@ -9,13 +9,14 @@ typedef struct {
  int w,h,depth,clipped,bounded,hasPoint;
  void *rows;
  U *tile;void *projection;int ready;
+ uint8_t *stampGap;
 } Surface;
 static JSClassID sid;
 static uint8_t timesheet[1100*810];
 static inline Surface* surface(JSValueConst v){return JS_GetOpaque(v,sid);}
 static void finalize(JSRuntime*rt,JSValue v){
  Surface *a=surface(v);if(!a)return;
- plutovg_canvas_destroy(a->c);plutovg_surface_destroy(a->img);free(a->rows);free(a->projection);free(a->tile);free(a);
+ plutovg_canvas_destroy(a->c);plutovg_surface_destroy(a->img);free(a->rows);free(a->projection);free(a->tile);free(a->stampGap);free(a);
 }
 static JSValue make_surface(JSContext*ctx,int w,int h){
  if(w<1||h<1||w>4096||h>4096)return JS_ThrowRangeError(ctx,"canvas %d x %d",w,h);
@@ -68,12 +69,15 @@ FN(inkBounds){
  for(int i=0;i<4;i++)JS_SetPropertyUint32(ctx,result,i,JS_NewInt32(ctx,box[i]));
  return result;
 }
+#include "stamp-gap.h"
 FN(imageAsset){
  int k=I(0);
  if(k<0||k>=sizeof(images)/sizeof(*images))return JS_ThrowRangeError(ctx,"image id");
  Art*t=images[k];JSValue a=make_surface(ctx,t->w,t->h);Surface*s=surface(a);if(!s)return JS_EXCEPTION;
  U *pixels=decode(t);
  for(int i=0;i<t->w*t->h;i++)s->pixels[i]=premul(pixels[i]);
+ // Only the immutable splatter plates have these dimensions.
+ if(t->w==203&&t->h==130)s->stampGap=stampGaps(s->pixels,t->w,t->h);
  free(t->mem);t->mem=NULL;
  JSValue arr=JS_NewArray(ctx);
  JS_SetPropertyUint32(ctx,arr,0,JS_NewInt32(ctx,t->w));JS_SetPropertyUint32(ctx,arr,1,JS_NewInt32(ctx,t->h));JS_SetPropertyUint32(ctx,arr,2,a);
@@ -95,6 +99,7 @@ static inline int normalCamera(plutovg_matrix_t m){
 #include "sprites.h"
 #include "ink.h"
 #include "pigment.h"
+#include "haze.h"
 #include "landscape.h"
 static Surface *topPanel,*bottomPanel;
 static void texture(Surface*a,Surface*b,float sx,float sy,float sw,float sh,float x,float y,float w,float h){
@@ -118,6 +123,21 @@ static void texture(Surface*a,Surface*b,float sx,float sy,float sw,float sh,floa
  plutovg_canvas_set_rgb(c,0,0,0);
 }
 #include "portable.h"
+// The red hit tint covers the whole field during a camera kick. Paint it
+// in independent strips before any foreground text or controls are drawn.
+typedef struct {Surface*target;U tint;} Wash;
+static void washRows(void*data,int first,int end){
+ const Wash*w=data;
+ int width=w->target->w;
+ U*row=w->target->pixels;
+ uint8x16_t tint=vreinterpretq_u8_u32(vdupq_n_u32(w->tint));
+ int i=first*width;
+ for(;i+4<=end*width;i+=4){
+  uint8_t*p=(uint8_t*)(row+i);
+  vst1q_u8(p,composite4(vld1q_u8(p),tint));
+ }
+ for(;i<end*width;i++)row[i]=overPixel(row[i],w->tint,256);
+}
 FN(dispatchOp){
  Surface*a=surface(args[0]);int code=I(1);if(!a)return JS_ThrowTypeError(ctx,"no surface");
  plutovg_canvas_t *c=a->c;
@@ -224,6 +244,8 @@ FN(dispatchOp){
   size_t len=0;const float*p=(const float*)JS_GetArrayBuffer(ctx,&len,args[2]);
   if(!p||(code==48&&argc!=13))return JS_ThrowRangeError(ctx,"effects");
   pigment(a,p,len/4,I(3),code==49,args+4);break;}
+ case 64:return JS_NewBool(ctx,canTilt(a));
+ case 65:if(canTilt(a))drawHaze(a,F(2),F(3),F(4),F(5));break;
  case 63:earlyPose(a,F(2),F(3),F(4),I(5),F(6),I(7),I(8));break;
  case 58:return JS_NewBool(ctx,drawSmall(a,I(2),F(3),F(4),F(5),I(6),F(7),I(8),argc>9&&I(9)));
  case 62:return JS_NewBool(ctx,restingBrass(a,F(2),F(3),F(4),F(5),F(6),F(7)));
@@ -237,15 +259,14 @@ FN(dispatchOp){
   break;}
  case 51:{
   U tint=strengthPixel(argc>3?0xff6e0814:0xff5e7194,unit(F(2))*256+.5f);
-  uint8x16_t wash=vreinterpretq_u8_u32(vdupq_n_u32(tint));
-  int len=a->w*a->h,i=0;
-  for(;i+4<=len;i+=4){
-   uint8_t*p=(uint8_t*)(a->pixels+i);
-   vst1q_u8(p,composite4(vld1q_u8(p),wash));
-  }
-  for(;i<len;i++)a->pixels[i]=overPixel(a->pixels[i],tint,256);
+  Wash wash={a,tint};
+  bands(washRows,&wash,0,a->h);
   break;}
- case 53:return JS_NewBool(ctx,landscape(a,F(2),F(3),F(4),F(5),F(6),F(7),F(8),F(9),I(10),I(11)));
+ case 53:{
+  size_t len=0;const float*p=(const float*)JS_GetArrayBuffer(ctx,&len,args[12]);
+  int start=I(13),count=p?packetList(p,len/4,start,8):-1;
+  if(count<0)return JS_ThrowRangeError(ctx,"scorched rows");
+  return JS_NewBool(ctx,landscape(a,F(2),F(3),F(4),F(5),F(6),F(7),F(8),F(9),I(10),I(11),p+start+1,count));}
  case 54:MEASURE(123,fieldUntil(a,F(2)));break;
  case 55:MEASURE(124,fieldCables(a,F(2),F(3),F(4),F(5)));break;
  case 56:fieldBulbs(a,F(2),F(3),F(4),F(5));break;

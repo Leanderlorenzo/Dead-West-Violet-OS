@@ -44,11 +44,25 @@ To regenerate art and sound as well, install Chrome, Playwright 1.60.0, ffmpeg a
 
 After building, run `python3 tests/check_lights.py` to check that the native bridge uses the new lighting policy. The timing build also executes `tests/steady-light.h` at startup. It verifies 11,521 samples across 96 seconds, checks nearby lamps and tests independent flicker.
 
+The splatter test checks that skipping empty space in rotated sprites never skips a visible bilinear sample.
+
+    clang -O2 -fsanitize=address,undefined tests/check_stamps.c -o build/check-stamps
+    build/check-stamps
+
 ## Measuring frame delivery
 
 The packaged build contains no performance logger. For a timed build, use `WEST_PROFILE=1 WEST_METER=1 sh rebuild.sh`. Install build/profile/dead-west.vbdl. Each WR line contains six groups of 12 gameplay frame intervals. Each group has 6 hexadecimal digits for the elapsed microseconds, 4 for the longest interval in units of 10 microseconds and 1 for the number over 20 milliseconds. Intervals are sampled after successful screen submissions. The count excludes menus. This measures the game’s output and does not measure physical panel refresh. Swiping Home closes a diagnostic build. The release pauses normally.
 
-On a USB-connected VioletOS Fogona, a two-wave Night run at full resolution averaged 39.16 FPS across 504 intervals in Wave 1 and 30.63 FPS across 432 intervals in Wave 2. The longest intervals were 70.91 ms and 67.12 ms. This run used the timing build and included on-device screen captures. Enemy spawns and combat vary between rides. This build prioritizes full resolution and falls short of the 60 FPS target.
+On a USB-connected VioletOS Fogona, the 1.2.1 timing build averaged 34.55 FPS across 576 Night combat intervals at 720 × 1600. The longest interval was 67.93 ms. The run included on-device screen captures. Enemy spawns and combat vary between rides. The game still falls short of 60 FPS.
+
+Two separate tests isolated the slowdowns caused by spreading fire and the five-second drink effect. Fire now redraws the affected rows individually. The drink effect tilts the completed scene once, leaving the controls steady. Hits use a parallel color pass.
+
+| Fogona replay | 1.2.0 | With the fire and sway changes |
+| --- | ---: | ---: |
+| Fire, longest frame across 288 frames | 238.20 ms | 66.55 ms |
+| Drink, average across 168 frames | 172.44 ms | 36.83 ms |
+
+These development measurements preceded the final hit tint change. Both runs used seed 1932 and four simulation ticks per frame. The first equipped the flamethrower. The second equipped the Tommy Gun and triggered the drink at one second. Times cover the start of simulation through screen submission, excluding idle time. They measure work per frame separately from the normal gameplay FPS test.
 
 To check for a regression to a doubled playfield, use an unscaled 720 × 1600 gameplay capture from the emulator with Pillow installed.
 

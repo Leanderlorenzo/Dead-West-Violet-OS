@@ -744,6 +744,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       i += 1 + 5 * data[i];
       g.dropsAt = i;
       i += 1 + 7 * data[i];
+      g.scarsAt = i;
       list("scars", (r) => {
         r.i = n();
         r.j = n();
@@ -2368,9 +2369,10 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       let inCorn = false;
       c.save();
       const feeding = g.boss?.prey === -1 || g.eaten;
+      const tilt = g.haze > 0 && !p.down && !reduced && op(c.ref, 64);
       if (!reduced) {
         c.translate(g.shakeX, g.shakeY);
-        if (g.haze > 0 && !p.down) {
+        if (g.haze > 0 && !p.down && !tilt) {
           const k = clamp(g.haze * 1.55) * clamp((5 - g.haze) * 3.7);
           c.translate(w * 0.5, h * 0.5);
           c.rotate(0.014 * k * sin2(t * 3.35));
@@ -2390,7 +2392,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       }
       for (const patch of cache2.values()) patch.visible = false;
       const api = g.cast.api;
-      const flat = !g.scars.length && !(g.haze > 0);
+      const flat = tilt || p.down || !(g.haze > 0);
       if (flat && g.boss && g.boss.x > left - 203 && g.boss.x < left + w + 203 && g.boss.y > top - 174 && g.boss.y < top + fullHeight + 370) {
         const boss2 = g.boss;
         const depth = boss2.y + (boss2.prey !== -3 ? 42 : 0) - 950 * clamp((boss2.dead - 0.62) * 1.4);
@@ -2398,7 +2400,31 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
         op(c.ref, 63, boss2.dead, boss2.x, boss2.y, +behind, boss2.life, g.serial, +!!(boss2.burn || boss2.prey !== -3 || boss2.wind));
       }
       if (flat) {
-        inCorn = op(c.ref, 53, left, top, w, fullHeight, t, p.x, p.y, dark2, g.serial, +g.nightmare);
+        inCorn = op(c.ref, 53, left, top, w, fullHeight, t, p.x, p.y, dark2, g.serial, +g.nightmare, g.effects, g.scarsAt);
+        for (const char of g.scars) {
+          const { x, y, i, j, k } = char, wide = char.width / 120;
+          if (t < char.start || x > left + w + 54 || x + 178 * wide < left - 20 || y < top - 20 || y > top + fullHeight + 104) continue;
+          const key = "c" + i + "," + j + "," + k, n = (i + 3122) * 8275 + (j + 101) * 3105 + k * 4099 >>> 0;
+          if ((!char || t - char.start < 1.7) && p.x > x + 4 && p.x < x + 120 * wide && p.y - y >= -14 && p.y - y < 20) inCorn = true;
+          const near = hypot2(p.x - x - 60 * wide, p.y - y + 18);
+          layer.push([y, () => {
+            const age = char ? t - char.start : -1;
+            const frame = age > 2.4 ? -2 : -3 - Math.floor(age * 14);
+            const strip = surface2(
+              cache2,
+              key,
+              392,
+              208,
+              api,
+              frame,
+              () => api.corn(x, y, n, age, (char?.origin ?? x) - x, wide)
+            );
+            if (char) scorched(c, char, t, reduced, n);
+            c.globalAlpha = (0.98 - 0.69 * clamp((75 - near) / 39) * (1 - clamp(age))) * (1 - dark2 * 0.11);
+            c.drawImage(strip, x - 39.2 * wide, y - 89.5, 196 * wide, 104);
+            c.globalAlpha = 1;
+          }]);
+        }
       } else {
         for (let i = Math.floor(left / 192); i <= (left + w) / 192; i++)
           for (let j = Math.floor(top / 192); j <= (top + fullHeight) / 192; j++) {
@@ -2646,7 +2672,10 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       if (g.toss && !g.blast) eruption(c, g, reduced);
       if (!dim) spray(c, g);
       c.restore();
-      effectScreen(c, g, w, h, shade, reduced);
+      if (tilt) {
+        if (g.rush > 7.25) effectScreen(c, { player: p, time: t, rush: g.rush, haze: 0 }, w, h, shade, reduced);
+        op(c.ref, 65, t, clamp(g.haze * 1.55) * clamp((5 - g.haze) * 3.7), g.shakeX, g.shakeY);
+      } else effectScreen(c, g, w, h, shade, reduced);
       if (p.hit > 0.015) op(c.ref, 51, p.hit * 0.7, 1);
       if (!p.down) {
         coat(c, w, h, g, shade);

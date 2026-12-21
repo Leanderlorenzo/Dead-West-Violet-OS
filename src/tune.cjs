@@ -27,6 +27,19 @@ exports.press=function(s){
   'if(ridge)c.drawImage(image.canvas,-10,-'+bleed+',380,800+'+bleed+')')
 }
 exports.field=function(field){
+ // Only the world tilts. Preserve the original painter for reduced
+ // motion and devices without room for the lens.
+ field=edit(field,'    if(!reduced){\n      c.translate(g.shakeX,g.shakeY)',`
+    const tilt=g.haze>0&&!p.down&&!reduced&&op(c.ref,64)
+    if(!reduced){
+      c.translate(g.shakeX,g.shakeY)`)
+ field=edit(field,'if(g.haze>0&&!p.down){','if(g.haze>0&&!p.down&&!tilt){')
+ field=edit(field,'    effectScreen(c,g,w,h,shade,reduced)',`
+    if(tilt){
+      // A second pickup can flash while the field is still swaying.
+      if(g.rush>7.25)effectScreen(c,{player:p,time:t,rush:g.rush,haze:0},w,h,shade,reduced)
+      op(c.ref,65,t,clamp(g.haze*1.55)*clamp((5-g.haze)*3.7),g.shakeX,g.shakeY)
+    }else effectScreen(c,g,w,h,shade,reduced)`)
  const top=cut(field,'  for(let i=0;i<5;i++){\n    const restored','  const age=g.time-g.waveBegan')
  const points=cut(field,'  c.strokeStyle=ink;c.lineWidth=1.5','  // Stamped rounded noses')
  const ammo=cut(field,'  // Stamped rounded noses','\n}\n// Print only')
@@ -127,9 +140,25 @@ exports.field=function(field){
         graveSoil(soil,g,a);op(soil.ref,52);shade[soilKey]=soil
       }
       c.drawImage(soil.canvas,a.x-40,a.y-40,80,96)`)
- // Keep the original painter available for fire and camera-roll effects.
+ // A single burned row used to switch the whole field back to the web
+ // painter. Keep the original fire drawing and sort it among native rows.
+ // The packet stores the row's width in world units (120 times "wide").
  const land=cut(field,'    for(let i=Math.floor(left/192);','    for(const a of g.graves){')
- field=edit(field,land,'    const flat=!g.scars.length&&!(g.haze>0)\n    if(flat){inCorn=op(c.ref,53,left,top,w,h,t,p.x,p.y,dark,g.serial,+g.nightmare)}else{\n'+land+'    }\n')
+ const strip=cut(land,'        if((!char||t-char.start<1.7)', '\n      }\n      if(i*XSTEP')
+ const burn=edit(strip,cut(strip,'          const frame=','          const strip='),
+   '          const frame=age>2.4?-2:-3-Math.floor(age*14)\n')
+ field=edit(field,land,`    const flat=tilt||p.down||!(g.haze>0)
+    if(flat){
+      inCorn=op(c.ref,53,left,top,w,h,t,p.x,p.y,dark,g.serial,+g.nightmare,g.effects,g.scarsAt)
+      for(const char of g.scars){
+        const {x,y,i,j,k}=char,wide=char.width/120
+        if(t<char.start||x>left+w+54||x+178*wide<left-20||y<top-20||y>top+h+104)continue
+        const key='c'+i+','+j+','+k,n=((i+3122)*8275+(j+101)*3105+k*4099)>>>0
+${burn}
+      }
+    }else{
+${land}    }
+`)
  const z=cut(field,'    layer.sort((a,b)=>a[0]-b[0])','    for(const [key,patch] of cache)')
  field=edit(field,z,'    if(flat){layer.sort((a,b)=>a[0]-b[0]);for(let n=0;n<layer.length;n++){const item=layer[n];op(c.ref,54,item[0]);item[1]()}op(c.ref,55,left,top,w,h)}else{\n'+z+'    }\n')
  field=edit(field,'    for(const [a] of posts){','    if(flat)op(c.ref,56,left,top,w,h);else for(const [a] of posts){')
@@ -138,12 +167,12 @@ exports.field=function(field){
  // Start the creature and terrain together once the camera is set.
  const monster=cut(field,'    const boss=g.boss\n    if(boss){\n      if(!boss.dead)shadow','      layer.push([depth,()=>{')
  const occlusion=cut(monster,'      const depth=', 'abs(boss.x-p.x)<132')+'abs(boss.x-p.x)<132'
- field=edit(field,'    if(flat){inCorn=op',`    if(flat&&g.boss&&g.boss.x>left-203&&g.boss.x<left+w+203&&g.boss.y>top-174&&g.boss.y<top+h+370){
+ field=edit(field,'    if(flat){',`    if(flat&&g.boss&&g.boss.x>left-203&&g.boss.x<left+w+203&&g.boss.y>top-174&&g.boss.y<top+h+370){
       const boss=g.boss
 ${occlusion}
       op(c.ref,63,boss.dead,boss.x,boss.y,+behind,boss.life,g.serial,+!!(boss.burn||boss.prey!==-3||boss.wind))
     }
-    if(flat){inCorn=op`)
+    if(flat){`)
  // Cull a completely hidden hunter. The sheet is 332 x 464 game units
  // and extends 329.5 units above its feet. Allow for shake and zoom.
  field=edit(field,'    if(boss){\n      if(!boss.dead)shadow',`    const inFrame=boss&&(!flat||(
@@ -205,7 +234,7 @@ exports.night=function(source){
 exports.packet=function(game){
  const lists=cut(game,"    for(const key of ['stains','prints'])","    list('scars'")
  return edit(game,lists,
-  '    g.effects=data.buffer;g.stainsAt=i;i+=1+5*data[i];i+=1+5*data[i];g.dropsAt=i;i+=1+7*data[i]\n')
+  '    g.effects=data.buffer;g.stainsAt=i;i+=1+5*data[i];i+=1+5*data[i];g.dropsAt=i;i+=1+7*data[i];g.scarsAt=i\n')
 }
 exports.brass=function(s){
  s=edit(s,'    c.globalAlpha=alpha*.68',`

@@ -12,13 +12,21 @@ static inline int projectStamp(Surface*a,Surface*b,plutovg_matrix_t m,float x,fl
  if(x0>=x1||y0>=y1)return 1;
  float fx=4096.f*b->w/(det*w),fy=4096.f*b->h/(det*h);
  int ustep=roundf(m.d*fx),vstep=roundf(-m.b*fy);
+ int step=abs(ustep)>abs(vstep)?abs(ustep):abs(vstep);
+ unsigned inverseStep=step?(4096u<<8)/step:0;
  for(int j=y0;j<y1;j++){
   U *dst=a->pixels+j*a->w;
   int u=(b->w-1)*2048+fx*(m.d*(x0+.5f-cx)-m.c*(j+.5f-cy));
   int v=(b->h-1)*2048+fy*(m.a*(j+.5f-cy)-m.b*(x0+.5f-cx));
   for(int i=x0;i<x1;i++,u+=ustep,v+=vstep){
    if((unsigned)u>=(b->w-1)*4096u||(unsigned)v>=(b->h-1)*4096u)continue;
-   U *p=b->pixels+(v>>12)*b->w+(u>>12),*q=p+b->w;
+   int at=(v>>12)*b->w+(u>>12);
+   if(b->stampGap&&b->stampGap[at]>1){
+    int skip=extraClearPixels(b->stampGap[at],inverseStep);
+    i+=skip;u+=skip*ustep;v+=skip*vstep;
+    continue;
+   }
+   U *p=b->pixels+at,*q=p+b->w;
    if(!(p[0]|p[1]|q[0]|q[1]))continue;
    unsigned t=(u>>4)&255;
    U c=fadePixel(fadePixel(p[0],p[1],t),fadePixel(q[0],q[1],t),(v>>4)&255);

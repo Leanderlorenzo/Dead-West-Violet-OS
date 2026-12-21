@@ -18,6 +18,33 @@ static inline U overPixel(U dst,U src,unsigned gain){
 }
 #include "light.h"
 #include "stamps.h"
+static inline uint8x8_t blend8(uint8x8_t a,uint8x8_t b,uint8x8_t t){
+ uint16x8_t sum=vmlal_u8(vmovl_u8(a),a,vmvn_u8(t));
+ return vrshrn_n_u16(vmlal_u8(sum,b,t),8);
+}
+static inline uint8x16_t blend16(uint8x16_t a,uint8x16_t b,uint8x16_t k){
+ return vcombine_u8(blend8(vget_low_u8(a),vget_low_u8(b),vget_low_u8(k)),
+                    blend8(vget_high_u8(a),vget_high_u8(b),vget_high_u8(k)));
+}
+// A group of four destination pixels reads at most eight adjacent
+// source pixels for 0 < dx <= 2. Compute these taps once per column.
+typedef struct{int offset;uint8x16_t index,weight;} Tap;
+static inline Tap filterTap(int bw,const unsigned*xi,const unsigned*ax){
+ int offset=limit(xi[0],0,bw-8);
+ uint8_t ix[16],wt[16];
+ for(int n=0;n<16;n++){
+  ix[n]=(xi[n/4]-offset)*4+n%4;
+  wt[n]=xi[n/4]+1<bw?ax[n/4]:0;
+ }
+ return (Tap){offset,vld1q_u8(ix),vld1q_u8(wt)};
+}
+static inline uint8x16_t sample4(const U*p,const U*q,Tap t,unsigned ay){
+ uint8x16x2_t u=vld1q_u8_x2((const uint8_t*)(p+t.offset)),d=vld1q_u8_x2((const uint8_t*)(q+t.offset));
+ uint8x16_t right=vaddq_u8(t.index,vdupq_n_u8(4));
+ uint8x16_t top=blend16(vqtbl2q_u8(u,t.index),vqtbl2q_u8(u,right),t.weight);
+ uint8x16_t bot=blend16(vqtbl2q_u8(d,t.index),vqtbl2q_u8(d,right),t.weight);
+ return interpolate4(top,bot,ay);
+}
 // Most of the actors' scanlines are blank. Limit BOTH conversion and drawing
 // to the runs with ink. Only valid for a fresh whole-canvas upload.
 // Rust sheets are premultiplied ARGB. Keep the exact monochrome weights
@@ -127,6 +154,13 @@ static int spriteOver(Surface*a,Surface*b,float x,float y,float w,float h){
   MEASURE(122,lightOver(a,b,y,dy,x0,x1,y0,y1,xi,ax));
   return 1;
  }
+ // A hit animates the camera scale. Keep fractional sampling during
+ // the kick instead of rebuilding each cached projection or drawing
+ // thousands of individual pixels in the scalar loop.
+ Tap taps[200];
+ int vector=!erasing&&b->bounded&&bw>=8&&dx<=2&&x1-x0>=32;
+ if(vector)for(int i=x0;i+4<=x1;i+=4)
+  taps[(i-x0)/4]=filterTap(bw,xi+i,ax+i);
  for(int j=y0;j<y1;j++){
   unsigned v=limit(((j+.5f-y)*dy-.5f)*256,0,(bh-1)*256);
   int l=v>>8,r=l+(l<bh-1);
@@ -165,7 +199,18 @@ static int spriteOver(Surface*a,Surface*b,float x,float y,float w,float h){
    }
    continue;
   }
-  for(int i=begin;i<end;i++){
+  int i=begin;
+  if(vector){
+   i=x0+((begin-x0)&~3);
+   for(;i+4<=end;i+=4){
+    uint8x16_t px=sample4(top,bottom,taps[(i-x0)/4],ay);
+    if(!vmaxvq_u8(px))continue;
+    if(k!=256)px=interpolate4(vdupq_n_u8(0),px,k);
+    uint8_t *d=(uint8_t*)(dst+i);
+    vst1q_u8(d,composite4(vld1q_u8(d),px));
+   }
+  }
+  for(;i<end;i++){
    unsigned z=xi[i],z1=z+(z+1<bw);
    U p=top[z],q=top[z1],u=bottom[z],s=bottom[z1];
    if(!(p|q|u|s))continue;

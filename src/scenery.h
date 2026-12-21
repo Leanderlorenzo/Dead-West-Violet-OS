@@ -5,10 +5,6 @@ typedef struct {
  Span spans[928];
  U px[];
 } Filtered;
-static inline uint8x16_t blend16(uint8x16_t a,uint8x16_t b,uint8x16_t k){
- return vcombine_u8(blend8(vget_low_u8(a),vget_low_u8(b),vget_low_u8(k)),
-                    blend8(vget_high_u8(a),vget_high_u8(b),vget_high_u8(k)));
-}
 static int cacheImage(Surface*b,float w,float h){
  int cols=roundf(w),height=roundf(h),bw=b->w,bh=b->h;
  if(cols<1||cols>664||height<1||height>928||!b->bounded)return 0;
@@ -24,22 +20,13 @@ static int cacheImage(Surface*b,float w,float h){
  unsigned xi[664],ax[664];
  // For each group of four projected pixels, fetch the two neighbours
  // of every sample from one eight-pixel span on the source row.
- typedef struct{int offset;uint8x16_t index,weight;} Tap;
  Tap taps[166];
  for(int i=0;i<cols;i++){
   unsigned u=limit(((i+.5f)*dx-.5f)*256,0,(bw-1)*256);
   xi[i]=u>>8;ax[i]=u&255;
  }
  int vector=bw>=8&&dx<=2;
- if(vector)for(int i=0;i+4<=cols;i+=4){
-  Tap*t=&taps[i/4];t->offset=limit(xi[i],0,bw-8);
-  uint8_t ix[16],wt[16];
-  for(int n=0;n<16;n++){
-   ix[n]=(xi[i+n/4]-t->offset)*4+n%4;
-   wt[n]=xi[i+n/4]+1<bw?ax[i+n/4]:0;
-  }
-  t->index=vld1q_u8(ix);t->weight=vld1q_u8(wt);
- }
+ if(vector)for(int i=0;i+4<=cols;i+=4)taps[i/4]=filterTap(bw,xi+i,ax+i);
  for(int j=0;j<height;j++){
   unsigned v=limit(((j+.5f)*dy-.5f)*256,0,(bh-1)*256);
   int l=v>>8,r=l+(l<bh-1);
@@ -53,12 +40,7 @@ static int cacheImage(Surface*b,float w,float h){
   U*dest=cache->px+cols*j,*p=b->pixels+l*bw,*q=b->pixels+r*bw;
   int i=first;
   if(vector)for(i=first&~3;i+4<=last;i+=4){
-   Tap t=taps[i/4];
-   uint8x16x2_t u=vld1q_u8_x2((const uint8_t*)(p+t.offset)),d=vld1q_u8_x2((const uint8_t*)(q+t.offset));
-   uint8x16_t bidx=vaddq_u8(t.index,vdupq_n_u8(4));
-   uint8x16_t top=blend16(vqtbl2q_u8(u,t.index),vqtbl2q_u8(u,bidx),t.weight);
-   uint8x16_t bot=blend16(vqtbl2q_u8(d,t.index),vqtbl2q_u8(d,bidx),t.weight);
-   vst1q_u8((uint8_t*)(dest+i),interpolate4(top,bot,v&255));
+   vst1q_u8((uint8_t*)(dest+i),sample4(p,q,taps[i/4],v&255));
   }
   for(;i<last;i++){
    unsigned z=xi[i],n=z+(z+1<bw);

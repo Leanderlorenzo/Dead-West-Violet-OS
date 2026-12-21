@@ -8,13 +8,11 @@ typedef struct {
  U regular[TS2*TS2];
 } Ground;
 static Ground sheets[5][8];
-static inline uint8x8_t blend8(uint8x8_t a,uint8x8_t b,uint8x8_t t){
- uint16x8_t sum=vmlal_u8(vmovl_u8(a),a,vmvn_u8(t));
- return vrshrn_n_u16(vmlal_u8(sum,b,t),8);
-}
 static inline uint8x8_t pair8(const unsigned char*p,uint8x8_t idx,uint8x8_t t){
- uint8x16x2_t pair={{vld1q_u8(p),vld1q_u8(p+16)}};
- return blend8(vqtbl2_u8(pair,idx),vqtbl2_u8(pair,vadd_u8(idx,vdup_n_u8(1))),t);
+ // At every camera zoom eight adjacent samples, including the right
+ // neighbour, fit in sixteen bytes. An out-of-row tap has zero weight.
+ uint8x16_t pair=vld1q_u8(p);
+ return blend8(vqtbl1_u8(pair,idx),vqtbl1_u8(pair,vadd_u8(idx,vdup_n_u8(1))),t);
 }
 // One bilinear pass over a clipped region. Use the same 8-bit weights
 // and rounding as sprites.h. The table lookup stays within each row.
@@ -23,7 +21,7 @@ static void resampleGround(Ground*p,U*out,int pitch,int w,int h,float x,float y,
  int cols=w/8;
  for(int n=0;n<cols;n++){
   unsigned char index[8],weight[8];
-  int start=limit((int)((n*8+.5f-x)*dx-.5f),0,TS-32);
+  int start=limit((int)((n*8+.5f-x)*dx-.5f),0,TS-16);
   for(int k=0;k<8;k++){
    int u=limit(((n*8+k+.5f-x)*dx-.5f)*256,0,(TS-1)*256);
    index[k]=(u>>8)-start;weight[k]=u&255;

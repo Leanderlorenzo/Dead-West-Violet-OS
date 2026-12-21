@@ -1,5 +1,5 @@
 // Fast path for the web field's ordinary translation/zoom camera. Dynamic
-// fires, camera roll and scorched patches use the web painter in tune.cjs.
+// fires and scorched patches are layered separately in tune.cjs.
 // Keep the Rust tile and pose producers. Only cache the fixed-size surfaces.
 typedef struct {
  Surface sprite;
@@ -116,7 +116,7 @@ static const float *rowCoords(int i,int j){
  }
  return q->data;
 }
-static int landscape(Surface*a,float left,float top,float w,float h,float t,float px,float py,float dark,int serial,int mode){
+static int landscape(Surface*a,float left,float top,float w,float h,float t,float px,float py,float dark,int serial,int mode,const float*ash,int count){
  if(serial!=prairie.serial||mode!=prairie.mode){
   prairie.serial=serial;prairie.mode=mode;
   for(int i=0;i<5;i++)for(int j=0;j<8;j++)sheets[i][j].valid=0;
@@ -131,6 +131,14 @@ static int landscape(Surface*a,float left,float top,float w,float h,float t,floa
  MEASURE(126,bands(groundRows,&floorJob,0,a->h));
  ahead(left,top,w,h);
  int x0=floorf(left/536),y0=floorf(top/284),inside=0;
+ // Each cell contains ten strips. Exclude only those whose fire has
+ // actually started, including strips reached by spreading embers.
+ uint16_t burned[4][8]={{0}};
+ for(int s=0;s<count;s++,ash+=8){
+  if(ash[6]>t)continue;
+  unsigned col=(int)ash[0]-x0+1,row=(int)ash[1]-y0+1,k=(int)ash[2];
+  if(col<4&&row<8&&k<10)burned[col][row]|=1u<<k;
+ }
  for(int i=x0-1;i<=x0+2;i++)for(int j=y0-1;j<=y0+5;j++){
   Pole p=fieldPole(i,j);
   if(p.x>left-440&&p.x<left+w+440&&p.y>top-440&&p.y<top+h+440){
@@ -146,6 +154,7 @@ static int landscape(Surface*a,float left,float top,float w,float h,float t,floa
   U seed=(i+3122)*8275u+(j+101)*3105u;
   const float *rows=rowCoords(i,j);
   for(int k=0;k<10;k++){
+   if(burned[i-x0+1][j-y0+1]&(1u<<k))continue;
    float x=rows[3*k],y=rows[3*k+1],wide=rows[3*k+2];
    if(!wide||x>left+w+54||x+178*wide<left-20||y<top-20||y>top+h+104)continue;
    if(px>x+4&&px<x+120*wide&&py-y>=-14&&py-y<20)inside=1;
