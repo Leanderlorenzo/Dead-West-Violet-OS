@@ -69,7 +69,7 @@ async function main(){
  // Use the original fixed 120 Hz simulation. Slower frames may cover up to
  // the original 100 ms delta bound. The web cap of four ticks assumed 30+ fps.
  const tune=require('./tune.cjs')
- const entry=read('index')
+ const entry=tune.edge(read('index'))
  .replace("if(limited){limited=false;resize()}","")
  .replace("if(before!==scene()){","if(before!==scene()){limited=scene()==='play';resize();")
  .replace("if(scene()!=='play'){\n        resetInputs()", "if(scene()!=='play'){\n        limited=false;resize();resetInputs()")
@@ -104,7 +104,7 @@ async function main(){
  let night=tune.night(read('night'))
  night=night.slice(0,night.indexOf('export function shadow('))+`export function shadow(c,x,y,r,weight=1,phase=null){op(c.ref,46,x,y,r*weight,Math.floor(phase),+(phase!==null))}\n`+night.slice(night.indexOf('export function bat('))
  const js=await bundle("import {highmoon} from './index.js';const app=highmoon(new Node());app.onOpen();globalThis.closeWest=app.onClose",{
- buttons:require('./brushes.cjs').apply(read('buttons'),JSON.parse(text(tmp+'west-art/brushes.json'))),brass:tune.brass(read('brass')),bleed:tune.effects(),game:tune.packet(read('game')),ink,field,night,figures:f,lettering:letter,widow,index:entry,sound:read('samples').split(',mp3=')[0]+'\n'+text('src/mixer.js')})
+ press:tune.press(read('press')),buttons:require('./brushes.cjs').apply(read('buttons'),JSON.parse(text(tmp+'west-art/brushes.json'))),brass:tune.brass(read('brass')),bleed:tune.effects(),game:tune.packet(read('game')),ink,field,night,figures:f,lettering:letter,widow,index:entry,sound:read('samples').split(',mp3=')[0]+'\n'+text('src/mixer.js')})
  fs.writeFileSync(tmp+'west.js',"const tex="+JSON.stringify(Object.fromEntries(art.map(([name],i)=>[name,i])))+";\n"+text('src/canvas.js')+"\n"+js.replace(/api\.memory\.buffer, (api\.markers\(\)|\w+)/g,"$1, 0")+"\n")
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

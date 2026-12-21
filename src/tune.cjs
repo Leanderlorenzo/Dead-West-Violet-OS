@@ -9,6 +9,23 @@ function edit(s,a,b){
  if(!s.includes(a))throw Error('Missing web hook '+a)
  return s.replace(a,()=>b)
 }
+// Keep the original touch grid and camera scale. Violet draws its own
+// indicators over the top 72 pixels on the handset. Only art goes there.
+const inset=72, viewHeight=1600-inset
+const bleed=Math.ceil(inset*800/viewHeight)
+exports.edge=function(s){
+ s=edit(s,'canvas.height===Math.round(h*scale)','canvas.height===1600')
+ s=edit(s,'canvas.height=Math.round(h*scale)','canvas.height=1600')
+ return edit(s,'canvas.height/h,0,0)',viewHeight+'/h,0,'+inset+')')
+}
+exports.press=function(s){
+ // Night and Dusk have spare sky in the original title plate. Nightmare
+ // uses the whole illustration. Extend its sky above the title crop.
+ s=edit(s,'c.fillRect(0,0,360,800)','c.fillRect(0,-'+bleed+',360,800+'+bleed+')')
+ s=edit(s,'for(let i=0;i<4;i++){','for(let i=-1;i<4;i++){')
+ return edit(s,'if(ridge)c.drawImage(image.canvas,-10,0,380,800)',
+  'if(ridge)c.drawImage(image.canvas,-10,-'+bleed+',380,800+'+bleed+')')
+}
 exports.field=function(field){
  const top=cut(field,'  for(let i=0;i<5;i++){\n    const restored','  const age=g.time-g.waveBegan')
  const points=cut(field,'  c.strokeStyle=ink;c.lineWidth=1.5','  // Stamped rounded noses')
@@ -124,7 +141,7 @@ exports.field=function(field){
  field=edit(field,'    if(flat){inCorn=op',`    if(flat&&g.boss&&g.boss.x>left-203&&g.boss.x<left+w+203&&g.boss.y>top-174&&g.boss.y<top+h+370){
       const boss=g.boss
 ${occlusion}
-      op(c.ref,63,boss.dead,boss.x,boss.y,+behind)
+      op(c.ref,63,boss.dead,boss.x,boss.y,+behind,boss.life,g.serial,+!!(boss.burn||boss.prey!==-3||boss.wind))
     }
     if(flat){inCorn=op`)
  // Cull a completely hidden hunter. The sheet is 332 x 464 game units
@@ -170,6 +187,15 @@ ${occlusion}
   for(const [i,pos] of ['const step=limited','for(const a of g.graves){','fragments(c,g,drawActor,visible,layer)','cases(c,g,visible,layer)','if(flat){layer.sort','for(const b of g.birds)','const ptr=api.lightmap','if(!__PRINT__&&!g.nightmare&&dark>.2&&!flat)','exposure(c,g,reduced)','effectScreen(c,g,w,h,shade,reduced)','if(!p.down){coat'].entries())
    field=edit(field,'    '+pos,'    op(c.ref,60,'+i+');'+pos)
  }
+ // Expand the region queried from the world, including animated lights
+ // and the fallback painter for fire. Zoom and shake pivot at the rider.
+ field=edit(field,'export function fieldArt(w,h){','export function fieldArt(w,h){const bleed='+bleed+', fullHeight=h+bleed')
+ field=edit(field,'ny=Math.ceil((h+66)/pitch)','ny=Math.ceil((fullHeight+66)/pitch)')
+ field=edit(field,'top=cam.y-h/2','top=cam.y-h/2-bleed')
+ field=edit(field,'c.translate(-left,-top)','c.translate(-left,-top-bleed)')
+ field=field.replaceAll('top+h','top+fullHeight').replaceAll('left,top,w,h','left,top,w,fullHeight')
+ field=edit(field,"c.fillStyle='rgba(9,9,11,'+fade+')';c.fillRect(0,0,w,h)",
+  "c.fillStyle='rgba(9,9,11,'+fade+')';c.fillRect(0,-bleed,w,fullHeight)")
  return field
 }
 exports.night=function(source){

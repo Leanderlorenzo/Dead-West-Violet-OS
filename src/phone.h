@@ -1,4 +1,4 @@
-// AArch64 Violet user-space framebuffer and event loop. 720 x 1600, top 72 reserved.
+// AArch64 Violet user-space framebuffer and event loop. 720 x 1600, controls below the 72 px status inset.
 #pragma once
 #include <stdio.h>
 #include <errno.h>
@@ -111,7 +111,7 @@ int main(void){
   now=ms();tick();
   if(!dirty)continue;
   dirty=0;MEASURE(102,draw());
-  U region[6]={0,TOP,W,H-TOP,0,0};
+  U region[6]={0,0,W,H,0,0};
   MEASURE(104,if(write(fd,region,sizeof region)!=sizeof region)return 5);
 #ifdef WEST_METER
   paceSample();

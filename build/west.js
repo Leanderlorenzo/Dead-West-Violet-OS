@@ -987,10 +987,10 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
   }
   function dark(c) {
     c.fillStyle = "#111";
-    c.fillRect(0, 0, 360, 800);
+    c.fillRect(0, -38, 360, 800 + 38);
     c.save();
     c.globalAlpha = 0.44;
-    for (let i = 0; i < 4; i++) {
+    for (let i = -1; i < 4; i++) {
       c.save();
       c.translate(0, i * 200);
       if (i % 2) {
@@ -1020,7 +1020,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       c.translate(w * 0.5, 0);
       c.scale(Math.min(w, 390) / 360, 1);
       c.translate(-180, 0);
-      if (ridge2) c.drawImage(image.canvas, -10, 0, 380, 800);
+      if (ridge2) c.drawImage(image.canvas, -10, -38, 380, 800 + 38);
       else if (moon) {
         c.drawImage(image.canvas, -10, -52, 380, 800);
         c.save();
@@ -2347,21 +2347,22 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
     c.restore();
   }
   function fieldArt(w, h) {
+    const bleed = 38, fullHeight = h + bleed;
     let blocks, lastX, lastY;
     const shade = {}, drawActor = painter(), cache2 = /* @__PURE__ */ new Map(), blood = bleeds();
     let pitch, nx, ny, veil;
     function grid(step) {
       pitch = step;
       nx = Math.ceil((w + 66) / pitch);
-      ny = Math.ceil((h + 66) / pitch);
+      ny = Math.ceil((fullHeight + 66) / pitch);
       veil = paper(nx, ny);
     }
     let ride;
     return function draw(c, g, reduced = false, limited = false) {
       const step = limited ? 6 : 4;
       if (pitch !== step) grid(step);
-      const { time: t, player: p, cam } = g, left = cam.x - w / 2, top = cam.y - h / 2;
-      const visible = (x, y, pad = 66) => x > left - pad && x < left + w + pad && y > top - pad && y < top + h + pad;
+      const { time: t, player: p, cam } = g, left = cam.x - w / 2, top = cam.y - h / 2 - bleed;
+      const visible = (x, y, pad = 66) => x > left - pad && x < left + w + pad && y > top - pad && y < top + fullHeight + pad;
       const dark2 = g.dark;
       const layer = [], posts = [];
       let inCorn = false;
@@ -2382,7 +2383,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
         c.scale(zoom, zoom);
         c.translate(-w / 2, -h / 2);
       }
-      c.translate(-left, -top);
+      c.translate(-left, -top - bleed);
       if (ride !== g.serial) {
         cache2.clear();
         ride = g.serial;
@@ -2390,17 +2391,17 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       for (const patch of cache2.values()) patch.visible = false;
       const api = g.cast.api;
       const flat = !g.scars.length && !(g.haze > 0);
-      if (flat && g.boss && g.boss.x > left - 203 && g.boss.x < left + w + 203 && g.boss.y > top - 174 && g.boss.y < top + h + 370) {
+      if (flat && g.boss && g.boss.x > left - 203 && g.boss.x < left + w + 203 && g.boss.y > top - 174 && g.boss.y < top + fullHeight + 370) {
         const boss2 = g.boss;
         const depth = boss2.y + (boss2.prey !== -3 ? 42 : 0) - 950 * clamp((boss2.dead - 0.62) * 1.4);
         const behind = !p.down && depth > p.y && depth - p.y < hunterSheet[2] / 2 + 14 && abs(boss2.x - p.x) < 132;
-        op(c.ref, 63, boss2.dead, boss2.x, boss2.y, +behind);
+        op(c.ref, 63, boss2.dead, boss2.x, boss2.y, +behind, boss2.life, g.serial, +!!(boss2.burn || boss2.prey !== -3 || boss2.wind));
       }
       if (flat) {
-        inCorn = op(c.ref, 53, left, top, w, h, t, p.x, p.y, dark2, g.serial, +g.nightmare);
+        inCorn = op(c.ref, 53, left, top, w, fullHeight, t, p.x, p.y, dark2, g.serial, +g.nightmare);
       } else {
         for (let i = Math.floor(left / 192); i <= (left + w) / 192; i++)
-          for (let j = Math.floor(top / 192); j <= (top + h) / 192; j++) {
+          for (let j = Math.floor(top / 192); j <= (top + fullHeight) / 192; j++) {
             const tile = surface2(cache2, "d" + i + "," + j, 384, 384, api, g.nightmare, () => api.dirt_tile(i, j));
             c.drawImage(tile, i * 192, j * 192, 192.45, 192.45);
           }
@@ -2423,7 +2424,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
           if (visible(a.x, a.y, 440)) {
             a.light = api.lamp_power(i, j, t);
             posts.push([a, b]);
-            if (abs(a.x - cam.x) < w / 2 + 78 && a.y > top - 40 && a.y < top + h + 209) {
+            if (abs(a.x - cam.x) < w / 2 + 78 && a.y > top - 40 && a.y < top + fullHeight + 209) {
               c.globalAlpha = 0.9 - 0.64 * dark2;
               fill(c, "#1718215c", a.x - 5, a.y + 1, a.x + 1, a.y - 3, a.x + 90, a.y + 35, a.x + 88, a.y + 39);
               for (let k = -2; k < 3; k++) line(c, "#1b1a234d", 1, a.x + k * 3, a.y, a.x + 93 + k * 3, a.y + 37);
@@ -2437,7 +2438,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
             }
           }
           for (const { x, y, wide, k, key, n, rPhase } of lines) {
-            if (!wide || x > left + w + 54 || x + 178 * wide < left - 20 || y < top - 20 || y > top + h + 104) continue;
+            if (!wide || x > left + w + 54 || x + 178 * wide < left - 20 || y < top - 20 || y > top + fullHeight + 104) continue;
             const char = g.scars.length && g.scars.find((row) => row.i === i && row.j === j && row.k === k && t >= row.start);
             if ((!char || t - char.start < 1.7) && p.x > x + 4 && p.x < x + 120 * wide && p.y - y >= -14 && p.y - y < 20) inCorn = true;
             const near = hypot2(p.x - x - 60 * wide, p.y - y + 18);
@@ -2459,12 +2460,12 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
               c.globalAlpha = 1;
             }]);
           }
-          if (i * XSTEP < left + w + 21 && (i + 1) * XSTEP > left - 21 && j * YSTEP < top + h + 21 && (j + 1) * YSTEP > top - 21) op(c.ref, 45, i, j, t, left, top, w, h, XSTEP, YSTEP);
+          if (i * XSTEP < left + w + 21 && (i + 1) * XSTEP > left - 21 && j * YSTEP < top + fullHeight + 21 && (j + 1) * YSTEP > top - 21) op(c.ref, 45, i, j, t, left, top, w, fullHeight, XSTEP, YSTEP);
         }
       }
       for (const a of g.graves) {
         if (!visible(a.x, a.y, 125)) continue;
-        if (flat && (a.x < left - 54 || a.x > left + w + 54 || a.y < top - 24 || a.y > top + h + 104)) continue;
+        if (flat && (a.x < left - 54 || a.x > left + w + 54 || a.y < top - 24 || a.y > top + fullHeight + 104)) continue;
         const soilKey = "soil" + a.x + "," + a.y + "," + a.r;
         let soil = shade[soilKey];
         if (!soil) {
@@ -2575,7 +2576,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
         }]);
       }
       const boss = g.boss;
-      const inFrame = boss && (!flat || boss.x > left - 203 && boss.x < left + w + 203 && boss.y > top - 174 && boss.y < top + h + 370);
+      const inFrame = boss && (!flat || boss.x > left - 203 && boss.x < left + w + 203 && boss.y > top - 174 && boss.y < top + fullHeight + 370);
       let needRiderMask = false;
       if (inFrame) {
         if (!boss.dead) shadow(c, boss.x, boss.y, 18, 1.36);
@@ -2599,13 +2600,13 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
           op(c.ref, 54, item[0]);
           item[1]();
         }
-        op(c.ref, 55, left, top, w, h);
+        op(c.ref, 55, left, top, w, fullHeight);
       } else {
         layer.sort((a, b) => a[0] - b[0]);
         for (const item of layer) item[1]();
         for (const [a, b] of posts) {
           const u = tip(g, a), v = tip(g, b);
-          if (max2(u.x, v.x) > left - 75 && min2(u.x, v.x) < left + w + 48 && max2(u.y, v.y) > top - 86 && min2(u.y, v.y) < top + h + 60) wire(c, g, a, b);
+          if (max2(u.x, v.x) > left - 75 && min2(u.x, v.x) < left + w + 48 && max2(u.y, v.y) > top - 86 && min2(u.y, v.y) < top + fullHeight + 60) wire(c, g, a, b);
         }
       }
       for (const [key, patch] of cache2) if (!patch.visible) cache2.delete(key);
@@ -2629,7 +2630,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
         op(c.ref, 51, (dark2 - 0.2) * 0.044);
       }
       if (__PRINT__2) varnish(c, w, h, left, top);
-      if (flat) op(c.ref, 56, left, top, w, h);
+      if (flat) op(c.ref, 56, left, top, w, fullHeight);
       else for (const [a] of posts) {
         const q = tip(g, a), x = q.x + 24, y = q.y + 37;
         if (a.light > 0 && visible(x, y, 40)) {
@@ -2653,7 +2654,7 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       } else {
         const fade = clamp((p.down - (feeding ? 2.67 : 1.05)) / 0.42);
         c.fillStyle = "rgba(9,9,11," + fade + ")";
-        c.fillRect(0, 0, w, h);
+        c.fillRect(0, -bleed, w, fullHeight);
       }
     };
   }
@@ -2766,12 +2767,12 @@ function state(){return JSON.stringify(sceneInfo.dataset)}
       const prevWidth = w;
       w = Math.round(h * width / fitted);
       scale = 720 / w;
-      if (canvas.width === Math.round(w * scale) && canvas.height === Math.round(h * scale) && canvas.style.width === width + "px" && canvas.style.height === fitted + "px") return;
+      if (canvas.width === Math.round(w * scale) && canvas.height === 1600 && canvas.style.width === width + "px" && canvas.style.height === fitted + "px") return;
       canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
+      canvas.height = 1600;
       canvas.style.width = width + "px";
       canvas.style.height = fitted + "px";
-      c.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+      c.setTransform(canvas.width / w, 0, 0, 1528 / h, 0, 72);
       c.lineCap = c.lineJoin = "round";
       painted = -1e5;
       if (w !== prevWidth) drawField = null;

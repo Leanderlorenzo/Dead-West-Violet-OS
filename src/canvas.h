@@ -85,7 +85,7 @@ static plutovg_color_t color(JSContext*ctx,JSValueConst val){
  if(str){plutovg_color_parse(&c,str,-1);JS_FreeCString(ctx,str);}
  return c;
 }
-// Native 720 x 1528 surface. Preserve the browser's logical camera and
+// Native 720 x 1600 surface. Preserve the browser's logical camera and
 // kick. Only use fixed-scale caches at the original resting zoom.
 static inline int normalCamera(plutovg_matrix_t m){
  return !m.b&&!m.c&&fabsf(m.a-1.022f*W/377.f)<.0001f&&
@@ -101,7 +101,7 @@ static void texture(Surface*a,Surface*b,float sx,float sy,float sw,float sh,floa
  if(sw<=0||sh<=0||w<=0||h<=0)return;
  // Grounded creatures have a stable ink sheet and live opacity.
  // Resample once at ordinary camera zoom. Use the normal path when hit.
- if(a->w==W&&a->h==H-TOP&&!a->clipped&&b->bounded&&
+ if(a->w==W&&a->h==H&&!a->clipped&&b->bounded&&
    (b->w==664&&b->h==928||b->w==272&&b->h==288||b->w==296&&b->h==300)&&
    sx==0&&sy==0&&sw==b->w&&sh==b->h&&w*2==sw&&h*2==sh&&
    plutovg_canvas_get_operator(a->c)==PLUTOVG_OPERATOR_SRC_OVER){
@@ -224,7 +224,7 @@ FN(dispatchOp){
   size_t len=0;const float*p=(const float*)JS_GetArrayBuffer(ctx,&len,args[2]);
   if(!p||(code==48&&argc!=13))return JS_ThrowRangeError(ctx,"effects");
   pigment(a,p,len/4,I(3),code==49,args+4);break;}
- case 63:earlyPose(a,F(2),F(3),F(4),I(5));break;
+ case 63:earlyPose(a,F(2),F(3),F(4),I(5),F(6),I(7),I(8));break;
  case 58:return JS_NewBool(ctx,drawSmall(a,I(2),F(3),F(4),F(5),I(6),F(7),I(8),argc>9&&I(9)));
  case 62:return JS_NewBool(ctx,restingBrass(a,F(2),F(3),F(4),F(5),F(6),F(7)));
  case 59:spentBrass(c,F(2),F(3),F(4),F(5),F(6),F(7),F(8),I(9));break;

@@ -16,14 +16,30 @@ static struct {
 static void sketchBeast(void*unused,int a,int b){
  request.ink=study_paint(request.age,request.x,request.y,request.scale,request.standard);
 }
-static void earlyPose(Surface*a,float age,float x,float y,int behind){
+// The worker owns a dedicated brush surface. Decide whether it can
+// stay intact before scheduling work that would overwrite it.
+static const U *poseInk;
+static int poseSerial;
+static unsigned lastPose;
+static float poseHp,poseLastAge,poseOldX,poseOldY,poseOldZoom;
+static uint64_t posePainted;
+static int reusePose(float age,float x,float y,float zoom,float life,int rideID,int special){
+ return busyFrames && !(paintFrame&1) && lastPose+1==paintFrame && poseInk
+      && !special && now-posePainted<=48 && life==poseHp && rideID==poseSerial && fabsf(zoom-poseOldZoom)<.003f
+      && ((age==0 && poseLastAge==0)||(age>.36f && poseLastAge>.33f && age>=poseLastAge))
+      && fabsf(x-poseOldX)+fabsf(y-poseOldY)<26;
+}
+static void earlyPose(Surface*a,float age,float x,float y,int behind,float life,int rideID,int special){
  if(!beast.available)return;
  collect(&beast);
- if(!study_hunter())return;
  plutovg_matrix_t m;plutovg_canvas_get_matrix(a->c,&m);
  float X=x*m.a+m.e,Y=y*m.d+m.f;
  request.standard=behind||m.b||m.c||m.a>2.156f||m.a<1.86f||a->clipped||
                   m.d>2.156f||fabsf(m.d-m.a)>.001f;
+ if(!request.standard&&reusePose(age,X,Y,m.a,life,rideID,special))return;
+ if(!study_hunter())return;
+ // If clipping skips the eventual draw, never reuse this slot as an old pose.
+ if(!request.standard)poseInk=NULL;
  request.x=X-(floorf(X)-368);request.y=Y-(floorf(Y)-728);
  request.scale=m.a*.5f;request.age=age;request.frame=paintFrame;
  submit(&beast,sketchBeast,NULL);
@@ -38,29 +54,20 @@ static const U*actorSheet(int id,float age){
 static int drawHunter(Surface*a,float age,float x,float y,float zoom,float life,int rideID,int special){
  int l=floorf(x)-368,t=floorf(y)-728;
  if(l>=a->w||t>=a->h||l+736<=0||t+1024<=0)return 1;
- // hunter_pose owns a dedicated brush surface, independent of corpses
- // and the normal close-up rig. Read it only up to its next repaint.
- static const U *ink;
- static int serial;
- static unsigned lastPose;
- static float hp,lastAge,oldX,oldY,oldZoom;
- static uint64_t painted;
- int hold=busyFrames && !(paintFrame&1) && lastPose+1==paintFrame && ink
-      && !special && now-painted<=48 && life==hp && rideID==serial && fabsf(zoom-oldZoom)<.003f
-      && ((age==0 && lastAge==0)||(age>.36f && lastAge>.33f && age>=lastAge))
-      && fabsf(x-oldX)+fabsf(y-oldY)<26;
+ int hold=reusePose(age,x,y,zoom,life,rideID,special);
  int prepaint=beast.pending&&!request.standard&&request.frame==paintFrame&&request.age==age;
  if(prepaint||!hold){
   if(prepaint){
-   MEASURE(17,collect(&beast));ink=request.ink;
-  }else MEASURE(17,ink=hunter_pose(age,x-l,y-t,zoom*.5f));
-  lastPose=paintFrame;painted=now;serial=rideID;hp=life;lastAge=age;
-  oldX=x;oldY=y;oldZoom=zoom;
+   MEASURE(17,collect(&beast));poseInk=request.ink;
+  }else MEASURE(17,poseInk=hunter_pose(age,x-l,y-t,zoom*.5f));
+  lastPose=paintFrame;posePainted=now;poseSerial=rideID;poseHp=life;poseLastAge=age;
+  poseOldX=x;poseOldY=y;poseOldZoom=zoom;
   if(special)lastPose=paintFrame-1;
  }else{
-  l=(int)floorf(oldX)-368+(int)roundf(x-oldX);
-  t=(int)floorf(oldY)-728+(int)roundf(y-oldY);
+  l=(int)floorf(poseOldX)-368+(int)roundf(x-poseOldX);
+  t=(int)floorf(poseOldY)-728+(int)roundf(y-poseOldY);
  }
+ const U*ink=poseInk;
  int x0=limit(-l,0,736),x1=limit(a->w-l,0,736);
  unsigned k=limit(256*plutovg_canvas_get_opacity(a->c)+.5f,0,256);
  for(int j=limit(-t,0,1024);j<1024&&j+t<a->h;j++){

@@ -194,7 +194,7 @@ static void suspend(){
 static void nativeRows(void*data,int firstRow,int endRow){
  const U*source=data;
  for(int y=firstRow;y<endRow;y++){
-  U*d=fb+(TOP+y)*stride;
+  U*d=fb+y*stride;
   const U*s=source+y*W;
   if(silver){
    for(int x=0;x<W;x+=8){
@@ -209,8 +209,8 @@ static void nativeRows(void*data,int firstRow,int endRow){
   }
   const U*noise=displayNoise?displayNoise+((y+noiseY)%397)*GRAIN_STRIDE+noiseX:NULL;
   const U*ink=NULL;
-  if(topPanel&&y<topPanel->h)ink=topPanel->pixels+y*W;
-  else if(bottomPanel&&y>=H-TOP-bottomPanel->h)ink=bottomPanel->pixels+(y-(H-TOP-bottomPanel->h))*W;
+  if(topPanel&&y>=TOP&&y-TOP<topPanel->h)ink=topPanel->pixels+(y-TOP)*W;
+  else if(bottomPanel&&y>=H-bottomPanel->h)ink=bottomPanel->pixels+(y-(H-bottomPanel->h))*W;
   for(int x=0;x<W;x+=4){
    uint8x16_t c=vld1q_u8((const uint8_t*)(s+x));
    if(noise)c=composite4(c,vld1q_u8((const uint8_t*)(noise+x)));
@@ -220,10 +220,10 @@ static void nativeRows(void*data,int firstRow,int endRow){
  }
 }
 static void draw(){
- if(!screen||fault){rect(0,TOP,W,H,0x09090b);if(fault)running=0;return;}
- if(screen->w!=W||screen->h!=H-TOP){
+ if(!screen||fault){rect(0,0,W,H,0x09090b);if(fault)running=0;return;}
+ if(screen->w!=W||screen->h!=H){
   fprintf(stderr,"WEST: unexpected frame %d x %d\n",screen->w,screen->h);
   running=0;return;
  }
- bands(nativeRows,screen->pixels,0,H-TOP);
+ bands(nativeRows,screen->pixels,0,H);
 }
