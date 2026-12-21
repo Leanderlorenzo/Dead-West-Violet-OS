@@ -6,7 +6,7 @@ A standalone AArch64 build of Dead West for the VioletOS phone and Violet Agent 
 
 ## Install
 
-[Download the latest release](https://github.com/Leanderlorenzo/Dead-West-Violet-Built/releases/latest). Install `dead-west.vbdl` using Violet Agent. For the single-file version use `dead-west-aarch64.elf`. Both contain the same executable. If an older ride is still running, close it before launching the updated tile.
+[Download the latest release](https://github.com/Leanderlorenzo/Dead-West-Violet-OS/releases/latest). Install `dead-west.vbdl` using Violet Agent. For the single-file version use `dead-west-aarch64.elf`. Both contain the same executable. If an older ride is still running, close it before launching the updated tile.
 
 ## Playing
 
