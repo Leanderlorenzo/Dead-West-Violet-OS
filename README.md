@@ -1,0 +1,53 @@
+# Dead West for VioletOS
+
+A standalone AArch64 build of Dead West for the VioletOS phone and Violet Agent emulator. The game runs offline, including combat, the weapon rack and all three lighting modes.
+
+**The lamps stay on.** This edition removes the shared power cut that used to shrink the rider’s field of view for five seconds every 32 seconds. The ordinary night palette, local bulb flicker, fire and muzzle flashes remain.
+
+## Install
+
+[Download the latest release](https://github.com/Leanderlorenzo/Dead-West-Violet-Built/releases/latest). Install `dead-west.vbdl` using Violet Agent. For the single-file version use `dead-west-aarch64.elf`. Both contain the same executable. If an older ride is still running, close it before launching the updated tile.
+
+## Playing
+
+Choose Dusk, Night or Nightmare and press **Ride Out**. Drag to move and release to fire. Tap the gun name to change weapons or use the pause menu. Pick an upgrade after clearing a wave.
+
+## Source
+
+The Rust simulation and actor renderer come from the browser edition in `originals/dead-west`. The portable web package uses substitute lettering and menu artwork. The matching illustrated web edition supplied `veil.webp`, `ridge.webp`, `chalk.png`, `buttons.webp` and `lettering.js` in `originals/edition`. Native adaptations live in `src`. The archived web edition retains its original lighting.
+
+## Build on Apple silicon
+
+Install Violet Agent 1.4.8 with the bundled toolchain, Python 3 and the macOS command line tools. Set VIOLET_AGENT_APP if the app is installed outside /Applications/Violet Agent.app.
+
+    sh rebuild.sh
+
+The script builds the browser game's Rust simulation and actor renderer for AArch64, links the native C renderer, the embedded game scripts and sound bank, checks the ELF and writes dist/dead-west-aarch64.elf and dist/dead-west.vbdl.
+
+## Editing
+
+The build folder includes the prepared game scripts, textures, timing and audio so the default build is offline. The web source in originals/dead-west is preserved. src/native.py uses its tools/actors.sh and regenerates the bindings during every build. The original source uses the internal directory name highmoon for shared Rust code.
+
+For changes to the JavaScript game or the rendering adapters, use Node with esbuild 0.25.12 and run the following from this directory.
+
+    export GAMES="$PWD/originals"
+    node src/west.cjs
+    sh rebuild.sh
+
+To regenerate art and sound as well, install Chrome, Playwright 1.60.0, ffmpeg and Pillow. Run node src/west.cjs --assets followed by python3 art.py west before rebuilding. No gameplay footage is embedded. To capture the matching reference screens in Chrome, run node src/west.cjs --reference, then run node compare.cjs.
+
+## Tests
+
+After building, run `python3 tests/check_lights.py` to check that the native bridge uses the new lighting policy. The timing build also executes `tests/steady-light.h` at startup. It verifies 11,521 samples across 96 seconds, checks nearby lamps and tests independent flicker.
+
+## Measuring frame delivery
+
+The packaged build contains no performance logger. For a timed build, use `WEST_PROFILE=1 WEST_METER=1 sh rebuild.sh`. Install build/profile/dead-west.vbdl. Each WR line contains six groups of 12 gameplay frame intervals. Each group has 6 hexadecimal digits for the elapsed microseconds, 4 for the longest interval in units of 10 microseconds and 1 for the number over 20 milliseconds. Intervals are sampled after successful screen submissions. The count excludes menus. This measures the game’s output and does not measure physical panel refresh. Swiping Home closes a diagnostic build. The release pauses normally.
+
+On a USB-connected VioletOS Fogona, a two-wave Night run averaged 58.55 FPS over 792 intervals in Wave 1 and 52.55 FPS over 720 intervals in Wave 2. The longest intervals were 40.09 ms and 31.11 ms respectively. The run used the timing build and included on-device screen captures. Enemy spawns and combat vary between rides. The game targets 60 FPS and can drop below that in combat.
+
+## Differences and credits
+
+The game uses the web engine’s 120 Hz simulation. The renderer draws the illustrated menus and HUD at 720 × 1528 below the system bar. It composites these over a 360 × 764 gameplay surface scaled to the screen. The phone calculates gameplay and draws the actors natively. The brush lettering, title illustrations and normal and pressed button ink come from the illustrated browser game. The renderer softens the grain with a 2 × 2 average before enlarging the playfield. QuickJS runs the web edition’s adapted scripts, with CPU drawing and cached terrain. Under load the renderer can reuse a recent enemy drawing for one extra frame while updating its position. The rider and shooting continue to update independently. The native mixer uses mono samples. Rendering and sound may differ from the desktop browser.
+
+QuickJS 2025-09-13, PlutoVG 1.2.0 and zlib 1.3.1 are included with their license files in vendor. This port adapts QuickJS for the single-threaded runtime and modifies PlutoVG texture sampling. The Violet Agent toolchain is installed separately.

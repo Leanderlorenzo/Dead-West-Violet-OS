@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+/dist/
+/build/*
+!/build/west-art/
+!/build/west_art.h
+!/build/textures.h
+!/build/west.js
+!/build/timing.z
+!/build/bank.ul
